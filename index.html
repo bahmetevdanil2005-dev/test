@@ -47,15 +47,15 @@ canvas{width:100%;max-height:82vh;object-fit:contain;border-radius:14px;backgrou
 <p id="msg"></p>
 </section>
 </main>
-<main id="libraryPage" hidden><div class="library-layout" style="grid-column:1/-1"><section class="library-panel"><h1>Библиотека анимаций</h1><p class="preview-note">Выберите категорию и нажмите на анимацию, чтобы увидеть её в движении.</p><div class="categories" id="categories"></div><div class="animation-grid" id="animationGrid"></div><h2>Применить к сцене</h2><label for="sceneChoice">Строка сценария</label><select class="scene-select" id="sceneChoice"></select><button class="main" id="applyAnimation">Применить выбранную анимацию</button><button id="resetAnimation">Вернуть автоматический выбор</button><p id="applyStatus" role="status"></p><p class="preview-note">Для карточек и смены слов используйте строку «Заголовок: один, два». Для анимации изображения загрузите картинку в редакторе.</p><div id="library"></div></section><section class="library-panel"><h2 id="previewTitle">Предпросмотр</h2><canvas class="library-preview" id="previewCanvas" width="720" height="1280"></canvas><p class="preview-note" id="previewDescription">Нажмите на анимацию, чтобы посмотреть пример.</p></section></div></main>
+<main id="libraryPage" hidden><div class="library-layout" style="grid-column:1/-1"><section class="library-panel"><h1>Библиотека анимаций</h1><p class="preview-note">Выберите категорию и нажмите на анимацию, чтобы увидеть её в движении.</p><div class="categories" id="categories"></div><div class="animation-grid" id="animationGrid"></div><h2>Применить к сцене</h2><label for="sceneChoice">Строка сценария</label><select class="scene-select" id="sceneChoice"></select><button class="main" id="applyAnimation">Применить выбранную анимацию</button><button id="resetAnimation">Сбросить выбранный тип настройки</button><p id="applyStatus" role="status"></p><p class="preview-note">Переход применяется перед выбранной сценой. Для карточек используйте строку «Заголовок: один, два». Для изображения загрузите картинку в редакторе.</p><div id="library"></div></section><section class="library-panel"><h2 id="previewTitle">Предпросмотр</h2><canvas class="library-preview" id="previewCanvas" width="720" height="1280"></canvas><p class="preview-note" id="previewDescription">Нажмите на анимацию, чтобы посмотреть пример.</p></section></div></main>
 <script>
 const $=id=>document.getElementById(id),W=720,H=1280,g=$('cv').getContext('2d');
 const mk=()=>{const c=document.createElement('canvas');c.width=W;c.height=H;return c};
 const A=mk(),B=mk();
 const clamp=x=>Math.max(0,Math.min(1,x)),eo=x=>1-(1-clamp(x))**3,sm=x=>(x=clamp(x))*x*(3-2*x);
 const back=x=>{x=clamp(x);return 1+2.7*(x-1)**3+1.7*(x-1)**2};
-let logo=null,pics=[],scenes=[],dur=30,hue=88,voices=[],voiceScript='',voiceNodes=[],choices=[];
-const animationNames={rise:'Слова снизу',drop:'Слова сверху',slideRight:'Встречный сдвиг',pop:'Пружина',zoomWords:'Наезд на слова',blurWords:'Из размытия',rotateWords:'Поворот слов',waveWords:'Волна',cascade:'Каскад строк',spotlight:'Световой акцент',typewriter:'Печатная машинка',wipe:'Проявление слева',split:'Раскрытие из центра',bounce:'Подпрыгивание',floatWords:'Парящие слова',outline:'Контур и заливка',underline:'Линия под текстом',frameWords:'Текст в рамке',pillWords:'Акцентные плашки',stackCards:'Стопка карточек',orbit:'Орбита акцентов',rays:'Лучевой акцент',countdown:'Цифровой ритм',stripe:'Динамичные полосы',auto:'Автоматически',run:'Бегущая строка',words:'Слова лесенкой',swap:'Смена слов',cards:'Карточки',reveal:'Появление бренда',button:'Кнопка',object:'Изображение',cta:'Финал'};
+let logo=null,pics=[],scenes=[],dur=30,hue=88,voices=[],voiceScript='',voiceNodes=[],choices=[],backgroundChoices=[],transitionChoices=[];
+const animationNames={bgGlow:'Мягкое свечение',bgGrid:'Сетка',bgOrbs:'Плавающие сферы',bgBands:'Диагональные полосы',bgDots:'Точки',trLeft:'Сдвиг влево',trUp:'Сдвиг вверх',trZoom:'Наезд',trIris:'Круг',rise:'Слова снизу',drop:'Слова сверху',slideRight:'Встречный сдвиг',pop:'Пружина',zoomWords:'Наезд на слова',blurWords:'Из размытия',rotateWords:'Поворот слов',waveWords:'Волна',cascade:'Каскад строк',spotlight:'Световой акцент',typewriter:'Печатная машинка',wipe:'Проявление слева',split:'Раскрытие из центра',bounce:'Подпрыгивание',floatWords:'Парящие слова',outline:'Контур и заливка',underline:'Линия под текстом',frameWords:'Текст в рамке',pillWords:'Акцентные плашки',stackCards:'Стопка карточек',orbit:'Орбита акцентов',rays:'Лучевой акцент',countdown:'Цифровой ритм',stripe:'Динамичные полосы',auto:'Автоматически',run:'Бегущая строка',words:'Слова лесенкой',swap:'Смена слов',cards:'Карточки',reveal:'Появление бренда',button:'Кнопка',object:'Изображение',cta:'Финал'};
 function updateLibrary(lines){
  const select=$('sceneChoice'),old=select.value;select.replaceChildren();
  lines.forEach((line,i)=>{const option=document.createElement('option');option.value=i;option.textContent=`${i+1}. ${line.replace(/[\[\]]/g,'').slice(0,55)} — ${animationNames[choices[i]||'auto']}`;select.append(option)});
@@ -86,14 +86,14 @@ function direct(){
     if(type==='object'&&!pics.length)type='words';
     const s={type,line,list,head:plain.split(':')[0],weight:2+plain.split(/\s+/).length*.28+(list.length>1?1:0)};
     if(type==='object')s.pic=pics[pic++%pics.length];
-    s.dark=!['run','cta','object'].includes(type);
+    s.dark=!['run','cta','object'].includes(type);s.background=backgroundChoices[i]||'bgGlow';if(s.background!=='bgGlow')s.dark=true;
     return s;
   });
   const usable=voices.length===scenes.length&&voiceScript===$('script').value;
   const total=scenes.reduce((n,s)=>n+s.weight,0);let t=0;
   if(usable)dur=voices.reduce((n,v)=>n+Math.max(1,v.duration+.35),0);
   const moves=['left','up','zoom','left','iris','up'];
-  scenes.forEach((s,i)=>{s.a=t;s.d=usable?Math.max(1,voices[i].duration+.35):s.weight/total*dur;t+=s.d;s.move=s.type==='cta'?'iris':moves[(i+moves.length-1)%moves.length]});
+  scenes.forEach((s,i)=>{s.a=t;s.d=usable?Math.max(1,voices[i].duration+.35):s.weight/total*dur;t+=s.d;s.move=transitionChoices[i]||(s.type==='cta'?'iris':moves[(i+moves.length-1)%moves.length])});
   const ru={run:'бегущая строка',words:'слова лесенкой',swap:'смена слов',cards:'карточки',reveal:'появление бренда',button:'клик по кнопке',object:'объект в кадре',cta:'финал'};
   const mv={left:'уезд вбок',up:'камера вниз',zoom:'наезд',iris:'круг'};
   updateLibrary(lines);
@@ -102,13 +102,17 @@ function direct(){
 }
 
 /* рисование */
-function bg(c,t,dark){
+function bg(c,t,dark,variant='bgGlow'){
   c.fillStyle=dark?col(70,7):col(60,98);c.fillRect(0,0,W,H);
   [[80,150,430],[680,380,380],[140,1100,500],[620,1230,420]].forEach(([x,y,r],i)=>{
     x+=60*Math.sin(t*.7+i*2);y+=80*Math.cos(t*.5+i);
     const q=c.createRadialGradient(x,y,0,x,y,r),l=dark?22+i*3:62+i*4;
     q.addColorStop(0,col(75,l,.85));q.addColorStop(1,col(75,l,0));c.fillStyle=q;c.fillRect(0,0,W,H);
   });
+  if(variant==='bgGrid'){c.strokeStyle=col(90,70,.15);c.lineWidth=2;const off=(t*16)%80;for(let x=-80;x<W+80;x+=80){c.beginPath();c.moveTo(x+off,0);c.lineTo(x+off,H);c.stroke()}for(let y=0;y<H;y+=80){c.beginPath();c.moveTo(0,y);c.lineTo(W,y);c.stroke()}}
+  if(variant==='bgOrbs'){for(let i=0;i<9;i++){c.fillStyle=col(80,65,.10);c.beginPath();c.arc((i*173+80+Math.sin(t*.5+i)*50)%W,(i*211+100+Math.cos(t*.4+i)*65)%H,25+(i%3)*26,0,7);c.fill()}}
+  if(variant==='bgBands'){c.save();c.translate(W/2,H/2);c.rotate(-.35);for(let i=-8;i<9;i++){c.fillStyle=col(90,65,.08);c.fillRect(-1200,i*170+(t*22)%170,2400,65)}c.restore()}
+  if(variant==='bgDots'){c.fillStyle=col(90,70,.22);for(let x=45;x<W;x+=70)for(let y=45;y<H;y+=70){c.beginPath();c.arc(x,y+Math.sin(t+x*.01+y*.01)*5,3,0,7);c.fill()}}
   c.strokeStyle=col(95,dark?65:50);c.lineWidth=11;c.lineCap='round';
   [[105,330,.8],[620,960,-.6]].forEach(([x,y,r],i)=>{y+=Math.sin(t*2+i)*14;c.beginPath();c.moveTo(x,y);c.lineTo(x+Math.cos(r)*48,y-Math.sin(r)*48);c.stroke()});
 }
@@ -250,20 +254,29 @@ T.rays=(c,s,u)=>{const p=eo(u/.8);c.strokeStyle=col(90,65,.6);c.lineWidth=8;for(
 T.stripe=(c,s,u)=>{for(let i=0;i<5;i++){c.save();c.translate(360,640+(i-2)*180);c.rotate(-.16);c.fillStyle=col(90,55,.12);c.fillRect(-800+(u*90+i*120)%200,-30,1600,60);c.restore()}motionWords(c,s,u,'slideRight')};
 T.countdown=(c,s,u)=>{const p=back(u/.6);item(c,360,470,p,1,0,ctx=>{ctx.fillStyle=col(90,62);ctx.beginPath();ctx.arc(0,0,110,0,7);ctx.fill();label(ctx,String(Math.max(1,3-Math.floor(u))),0,5,120,col(90,10))});words(c,s.line,760,65,u,s.d,true)};
 const animationGroups={
- 'Движение текста':['run','words','rise','drop','slideRight','pop','bounce','cascade','split'],
- 'Эффекты текста':['zoomWords','blurWords','rotateWords','waveWords','floatWords','typewriter','wipe'],
- 'Акценты':['spotlight','outline','underline','frameWords','pillWords','orbit','rays','stripe'],
- 'Карточки и элементы':['swap','cards','stackCards','countdown','button','object'],
- 'Бренд и финал':['reveal','cta']
+ 'Фоны':['bgGlow','bgGrid','bgOrbs','bgBands','bgDots'],
+ 'Субтитры':['run','words','rise','drop','slideRight','pop','bounce','cascade','split','zoomWords','blurWords','rotateWords','waveWords','floatWords','typewriter','wipe'],
+ 'Акцент текста':['spotlight','outline','underline','frameWords','pillWords','orbit','rays','stripe'],
+ 'Инфографика':['swap','cards','stackCards','countdown','button','object'],
+ 'Переходы':['trLeft','trUp','trZoom','trIris'],
+ 'Бренд':['reveal','cta']
 };
+const transitionNames={trLeft:'left',trUp:'up',trZoom:'zoom',trIris:'iris'};
+const isBackground=type=>type.startsWith('bg');
+const isTransition=type=>type.startsWith('tr');
 let selectedAnimation='run',previewFrame=0,previewStart=0;
 function previewAnimation(type){
  cancelAnimationFrame(previewFrame);selectedAnimation=type;previewStart=performance.now();
  $('previewTitle').textContent=animationNames[type];$('previewDescription').textContent='Пример зациклен. Выберите строку сценария и примените анимацию.';
  document.querySelectorAll('#animationGrid button').forEach(button=>button.classList.toggle('active',button.dataset.type===type));
  const samplePic=document.createElement('canvas');samplePic.width=400;samplePic.height=400;const context=samplePic.getContext('2d');context.fillStyle=col(85,55);context.beginPath();context.roundRect(15,15,370,370,80);context.fill();context.fillStyle='#fff';context.font='bold 160px sans-serif';context.textAlign='center';context.fillText('✦',200,260);
- const sample={type,line:'Создавайте [яркие] видео',head:'Это просто',list:['быстро','ярко','красиво'],pic:pics[0]||samplePic,a:0,d:4,dark:!['run','cta','object'].includes(type)};
- function frame(now){if($('libraryPage').hidden)return;paint($('previewCanvas'),sample,((now-previewStart)/1000)%4);previewFrame=requestAnimationFrame(frame)}
+ const sample={type:isBackground(type)||isTransition(type)?'words':type,background:isBackground(type)?type:'bgGlow',line:'Создавайте [яркие] видео',head:'Это просто',list:['быстро','ярко','красиво'],pic:pics[0]||samplePic,a:0,d:4,dark:!['run','cta','object'].includes(type)};
+ function frame(now){if($('libraryPage').hidden)return;const time=((now-previewStart)/1000)%4;
+  if(isTransition(type)){const target=$('previewCanvas').getContext('2d'),phase=time%2.6,k=sm((phase-1)/.6);paint(A,{...sample,line:'Первая [сцена]'},Math.min(phase,1.3));paint(B,{...sample,line:'Следующая [сцена]',background:'bgOrbs'},Math.max(0,phase-1));target.clearRect(0,0,W,H);
+   if(type==='trLeft'||type==='trUp'){const horizontal=type==='trLeft';target.drawImage(A,horizontal?-k*W:0,horizontal?0:-k*H);target.drawImage(B,horizontal?(1-k)*W:0,horizontal?0:(1-k)*H)}
+   else if(type==='trZoom'){target.save();target.translate(W/2,H/2);const z=phase<1.3?1+k:1.5-.5*k;target.scale(z,z);target.drawImage(k<.5?A:B,-W/2,-H/2);target.restore()}
+   else{target.drawImage(A,0,0);target.save();target.beginPath();target.arc(360,780,k*1400,0,7);target.clip();target.drawImage(B,0,0);target.restore()}
+  }else paint($('previewCanvas'),sample,time);previewFrame=requestAnimationFrame(frame)}
  previewFrame=requestAnimationFrame(frame);
 }
 function showCategory(category){
@@ -271,12 +284,18 @@ function showCategory(category){
  const grid=$('animationGrid');grid.replaceChildren();animationGroups[category].forEach(type=>{const button=document.createElement('button');button.type='button';button.dataset.type=type;button.textContent=animationNames[type]+'  ▶';button.onclick=()=>previewAnimation(type);grid.append(button)});previewAnimation(animationGroups[category][0]);
 }
 Object.keys(animationGroups).forEach(category=>{const button=document.createElement('button');button.type='button';button.dataset.category=category;button.textContent=category;button.onclick=()=>showCategory(category);$('categories').append(button)});
-$('libraryTab').onclick=()=>{stop();$('editor').hidden=true;$('libraryPage').hidden=false;$('libraryTab').setAttribute('aria-current','page');$('editorTab').removeAttribute('aria-current');showCategory('Движение текста')};
+$('libraryTab').onclick=()=>{stop();$('editor').hidden=true;$('libraryPage').hidden=false;$('libraryTab').setAttribute('aria-current','page');$('editorTab').removeAttribute('aria-current');showCategory('Фоны')};
 $('editorTab').onclick=()=>{cancelAnimationFrame(previewFrame);$('libraryPage').hidden=true;$('editor').hidden=false;$('editorTab').setAttribute('aria-current','page');$('libraryTab').removeAttribute('aria-current');draw(+$('seek').value/1000*dur)};
-$('applyAnimation').onclick=()=>{const i=Number($('sceneChoice').value);if(!scenes[i])return;if(selectedAnimation==='object'&&!pics.length){$('applyStatus').textContent='Сначала загрузите изображение в редакторе.';return}choices[i]=selectedAnimation;direct();$('sceneChoice').value=String(i);$('applyStatus').textContent=`«${animationNames[selectedAnimation]}» применена к сцене ${i+1}.`};
-$('resetAnimation').onclick=()=>{const i=Number($('sceneChoice').value);if(!scenes[i])return;choices[i]='auto';direct();$('sceneChoice').value=String(i);$('applyStatus').textContent=`Для сцены ${i+1} включён автоматический выбор.`};
+$('applyAnimation').onclick=()=>{const i=Number($('sceneChoice').value);if(!scenes[i])return;
+ if(selectedAnimation==='object'&&!pics.length){$('applyStatus').textContent='Сначала загрузите изображение в редакторе.';return}
+ if(isTransition(selectedAnimation)&&i===0){$('applyStatus').textContent='Переход применяется перед сценой. Выберите вторую или следующую сцену.';return}
+ if(isBackground(selectedAnimation))backgroundChoices[i]=selectedAnimation;else if(isTransition(selectedAnimation))transitionChoices[i]=transitionNames[selectedAnimation];else choices[i]=selectedAnimation;
+ direct();$('sceneChoice').value=String(i);$('applyStatus').textContent=`«${animationNames[selectedAnimation]}» применён к сцене ${i+1}.`};
+$('resetAnimation').onclick=()=>{const i=Number($('sceneChoice').value);if(!scenes[i])return;
+ if(isBackground(selectedAnimation))delete backgroundChoices[i];else if(isTransition(selectedAnimation))delete transitionChoices[i];else choices[i]='auto';
+ direct();$('sceneChoice').value=String(i);$('applyStatus').textContent=`Для выбранного типа настройки сцены ${i+1} восстановлен автоматический выбор.`};
 function paint(cv,s,u){
-  const c=cv.getContext('2d');c.save();bg(c,s.a+u,s.dark);
+  const c=cv.getContext('2d');c.save();bg(c,s.a+u,s.dark,s.background);
   const z=1+Math.max(0,u)*.012;c.translate(360,640);c.scale(z,z);c.translate(-360,-640);
   T[s.type](c,s,Math.max(0,u));c.restore();
 }
@@ -372,7 +391,7 @@ $('ai').onclick=async()=>{
   try{
     const r=await fetch(url+'/script',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({prompt,seconds:+$('sec').value})});
     const d=await r.json();if(!r.ok)throw Error(d.error||'HTTP '+r.status);
-    voices=[];voiceScript='';$('voiceStatus').textContent='Создайте озвучку для нового сценария';choices=[];
+    voices=[];voiceScript='';$('voiceStatus').textContent='Создайте озвучку для нового сценария';choices=[];backgroundChoices=[];transitionChoices=[];
     $('script').value=d.segments.map(x=>x.text.replace(/\n/g,' ')).join('\n');stop();direct();$('msg').textContent='Сценарий готов. Проверьте факты перед записью.';
   }catch(e){$('msg').textContent='Сценарий не получен: '+e.message}
   $('ai').disabled=false;

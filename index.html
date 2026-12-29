@@ -47,7 +47,7 @@ canvas{width:100%;max-height:82vh;object-fit:contain;border-radius:14px;backgrou
 <p id="msg"></p>
 </section>
 </main>
-<main id="libraryPage" hidden><div class="library-layout" style="grid-column:1/-1"><section class="library-panel"><h1>Библиотека анимаций</h1><p class="preview-note">Выберите категорию и нажмите на анимацию, чтобы увидеть её в движении.</p><div class="categories" id="categories"></div><div class="animation-grid" id="animationGrid"></div><h2>Применить к сцене</h2><label for="sceneChoice">Строка сценария</label><select class="scene-select" id="sceneChoice"></select><button class="main" id="applyAnimation">Применить выбранную анимацию</button><button id="resetAnimation">Сбросить выбранный тип настройки</button><p id="applyStatus" role="status"></p><p class="preview-note">Переход применяется перед выбранной сценой. Для карточек используйте строку «Заголовок: один, два». Для изображения загрузите картинку в редакторе.</p><div id="library"></div></section><section class="library-panel"><h2 id="previewTitle">Предпросмотр</h2><canvas class="library-preview" id="previewCanvas" width="720" height="1280"></canvas><p class="preview-note" id="previewDescription">Нажмите на анимацию, чтобы посмотреть пример.</p></section></div></main>
+<main id="libraryPage" hidden><div class="library-layout" style="grid-column:1/-1"><section class="library-panel"><h1>Библиотека анимаций</h1><p class="preview-note">Выберите категорию и нажмите на анимацию, чтобы увидеть её в движении.</p><div class="categories" id="categories"></div><div class="categories" id="backgroundGroups" aria-label="Виды фонов" hidden></div><div class="animation-grid" id="animationGrid"></div><h2>Применить к сцене</h2><label for="sceneChoice">Строка сценария</label><select class="scene-select" id="sceneChoice"></select><button class="main" id="applyAnimation">Применить выбранную анимацию</button><button id="resetAnimation">Сбросить выбранный тип настройки</button><p id="applyStatus" role="status"></p><p class="preview-note">Переход применяется перед выбранной сценой. Для карточек используйте строку «Заголовок: один, два». Для изображения загрузите картинку в редакторе.</p><div id="library"></div></section><section class="library-panel"><h2 id="previewTitle">Предпросмотр</h2><canvas class="library-preview" id="previewCanvas" width="720" height="1280"></canvas><p class="preview-note" id="previewDescription">Нажмите на анимацию, чтобы посмотреть пример.</p></section></div></main>
 <script>
 const $=id=>document.getElementById(id),W=720,H=1280,g=$('cv').getContext('2d');
 const mk=()=>{const c=document.createElement('canvas');c.width=W;c.height=H;return c};
@@ -103,18 +103,37 @@ function direct(){
 
 /* рисование */
 function bg(c,t,dark,variant='bgGlow'){
+ // Старый фон сохраняется для сцен с автоматическим оформлением.
+ if(!variant.startsWith('bg_')){
   c.fillStyle=dark?col(70,7):col(60,98);c.fillRect(0,0,W,H);
-  [[80,150,430],[680,380,380],[140,1100,500],[620,1230,420]].forEach(([x,y,r],i)=>{
-    x+=60*Math.sin(t*.7+i*2);y+=80*Math.cos(t*.5+i);
-    const q=c.createRadialGradient(x,y,0,x,y,r),l=dark?22+i*3:62+i*4;
-    q.addColorStop(0,col(75,l,.85));q.addColorStop(1,col(75,l,0));c.fillStyle=q;c.fillRect(0,0,W,H);
-  });
-  if(variant==='bgGrid'){c.strokeStyle=col(90,70,.15);c.lineWidth=2;const off=(t*16)%80;for(let x=-80;x<W+80;x+=80){c.beginPath();c.moveTo(x+off,0);c.lineTo(x+off,H);c.stroke()}for(let y=0;y<H;y+=80){c.beginPath();c.moveTo(0,y);c.lineTo(W,y);c.stroke()}}
-  if(variant==='bgOrbs'){for(let i=0;i<9;i++){c.fillStyle=col(80,65,.10);c.beginPath();c.arc((i*173+80+Math.sin(t*.5+i)*50)%W,(i*211+100+Math.cos(t*.4+i)*65)%H,25+(i%3)*26,0,7);c.fill()}}
-  if(variant==='bgBands'){c.save();c.translate(W/2,H/2);c.rotate(-.35);for(let i=-8;i<9;i++){c.fillStyle=col(90,65,.08);c.fillRect(-1200,i*170+(t*22)%170,2400,65)}c.restore()}
-  if(variant==='bgDots'){c.fillStyle=col(90,70,.22);for(let x=45;x<W;x+=70)for(let y=45;y<H;y+=70){c.beginPath();c.arc(x,y+Math.sin(t+x*.01+y*.01)*5,3,0,7);c.fill()}}
-  c.strokeStyle=col(95,dark?65:50);c.lineWidth=11;c.lineCap='round';
-  [[105,330,.8],[620,960,-.6]].forEach(([x,y,r],i)=>{y+=Math.sin(t*2+i)*14;c.beginPath();c.moveTo(x,y);c.lineTo(x+Math.cos(r)*48,y-Math.sin(r)*48);c.stroke()});
+  [[80,150,430],[680,380,380],[140,1100,500],[620,1230,420]].forEach(([x,y,r],i)=>{x+=60*Math.sin(t*.7+i*2);y+=80*Math.cos(t*.5+i);const q=c.createRadialGradient(x,y,0,x,y,r);q.addColorStop(0,col(75,dark?22+i*3:62+i*4,.85));q.addColorStop(1,col(75,30,0));c.fillStyle=q;c.fillRect(0,0,W,H)});return;
+ }
+ const [,kind,num]=variant.split('_'),n=Number(num);if(!Number.isInteger(n)||n<0||n>7)return;
+ const base=c.createLinearGradient(0,0,W,H);base.addColorStop(0,col(70,6));base.addColorStop(1,col(60,12));c.fillStyle=base;c.fillRect(0,0,W,H);
+ const glow=(x,y,r,light,alpha)=>{const q=c.createRadialGradient(x,y,0,x,y,r);q.addColorStop(0,col(85,light,alpha));q.addColorStop(1,col(85,light,0));c.fillStyle=q;c.fillRect(0,0,W,H)};
+ if(kind==='grad'){
+  const sin=Math.sin,cos=Math.cos,positions=[[[.15,.22],[.88,.75]],[[.05,.05],[.95,.95]],[[.5,.5],[.5,.5]],[[.25,.04],[.8,.14]],[[.2,.95],[.85,.9]],[[.02,.5],[.98,.5]],[[.3,.25],[.72,.8]],[[.15,.3],[.85,.35]]][n];
+  positions.forEach(([x,y],i)=>glow(x*W+sin(t*.19+i*2+n)*110,y*H+cos(t*.16+i+n)*100,(n===2?620:540)+(i*80),n===6?46:32+i*9,.52));
+  if(n===7){for(let i=0;i<3;i++){c.save();c.translate(W/2,H*(.35+i*.12)+Math.sin(t*.25+i)*40);c.rotate(-.25+i*.12);const q=c.createLinearGradient(0,-95,0,95);q.addColorStop(0,col(90,60,0));q.addColorStop(.5,col(90,60,.13));q.addColorStop(1,col(90,60,0));c.fillStyle=q;c.fillRect(-800,-95,1600,190);c.restore()}}return;
+ }
+ glow(360,640,750,28,.2);
+ const mask=(x,y,mode)=>{const nx=x/W,ny=y/H,edge=Math.max(Math.abs(nx-.5)*2,Math.abs(ny-.5)*2);switch(mode){case 1:return Math.max(0,1-ny*2);case 2:return Math.max(0,ny*2-1);case 3:return Math.min(1,Math.abs(nx-.5)*2.6);case 4:return Math.min(1,Math.max(0,(edge-.35)*2));case 5:return Math.min(1,Math.abs(nx-.5)*2*Math.abs(ny-.5)*2*1.6);default:return 1}};
+ if(kind==='grid'||kind==='dots'){
+  const step=kind==='grid'?(n===7?135:88):65,off=Math.sin(t*.28)*14;
+  for(let y=-step;y<H+step;y+=step)for(let x=-step;x<W+step;x+=step){const px=x+off,py=y+Math.cos(t*.23)*10;let a=mask(px,py,n)*(kind==='grid'?.17:.38);if(n===6)a*=.55+.45*Math.sin(t*.8+x*.01+y*.01);if(kind==='dots'&&n===7)a*=.55+.45*Math.sin(t*.65+x*.015+y*.01);if(a<=.005)continue;c.strokeStyle=col(85,72,a);c.fillStyle=col(90,75,a);c.lineWidth=1.5;if(kind==='grid')c.strokeRect(px,py,step,step);else{c.beginPath();c.arc(px,py,3+(n===6?1.5*Math.sin(t*.8+x*.01):0),0,Math.PI*2);c.fill()}}return;
+ }
+ if(kind==='bands'){
+  c.save();c.translate(W/2,H/2);
+  if(n===3||n===4){for(let i=0;i<12;i++){const phase=(i*100+(t*15)%100);c.strokeStyle=col(90,65,.06+(i%3)*.018);c.lineWidth=n===3?18:32;c.beginPath();c.arc(0,0,phase,0,Math.PI*2);c.stroke()}if(n===3){for(let i=0;i<16;i++){const a=i*Math.PI/8+t*.025;c.beginPath();c.moveTo(Math.cos(a)*110,Math.sin(a)*110);c.lineTo(Math.cos(a)*1000,Math.sin(a)*1000);c.lineWidth=12;c.stroke()}}}
+  else if(n===6){for(let side of [-1,1])for(let i=0;i<6;i++){c.save();c.translate(side*600,0);c.rotate(side*(i-2.5)*.11+Math.sin(t*.12)*.04);c.fillStyle=col(90,65,.05);c.fillRect(-900,-25+i*18,1800,50);c.restore()}}
+  else{c.rotate(n===0?-.55:n===1?Math.PI/2:n===5?.55:n===7?-.18:0);for(let i=-12;i<=12;i++){const pos=i*120+Math.sin(t*.25+i*.3)*25;c.fillStyle=col(90,65,n===7?.045:.08);c.fillRect(-1300,pos,2600,n===7?65:35)}if(n===5){c.rotate(-1.1);for(let i=-12;i<=12;i++){c.fillStyle=col(90,65,.04);c.fillRect(-1300,i*130+Math.sin(t*.2)*30,2600,26)}}}c.restore();return;
+ }
+ if(kind==='waves'){
+  c.save();if(n===3){c.translate(W,0);c.rotate(Math.PI/2)}const ww=n===3?H:W,hh=n===3?W:H;
+  if(n===6){for(let j=0;j<10;j++){c.beginPath();for(let x=0;x<=ww;x+=12){const dist=Math.abs(x-ww/2),y=hh/2+Math.sin(dist*.015-t*.75+j*.35)*(24+j*7)+(j-4.5)*34;if(x===0)c.moveTo(x,y);else c.lineTo(x,y)}c.strokeStyle=col(90,70,.15);c.lineWidth=2;c.stroke()}}
+  else for(let j=0;j<9;j++){const anchor=n===1?hh*.76:n===2?hh*.24:hh*.5,offset=(j-4)*(n===7?70:40);c.beginPath();for(let x=0;x<=ww;x+=12){const a=Math.sin(x*.009+t*.45+j*.35)*(n===4?55:32)+Math.sin(x*.004-t*.25+j)*22;const y=anchor+offset+a;if(x===0)c.moveTo(x,y);else c.lineTo(x,y)}if(n===7){c.lineTo(ww,hh);c.lineTo(0,hh);c.closePath();c.fillStyle=col(85,45+j*2,.035);c.fill()}else{c.strokeStyle=col(90,70,n===5?.23:.13);c.lineWidth=n===5?1:3;c.stroke()}}
+  c.restore();
+ }
 }
 function item(c,x,y,sc,al,blur,fn,rot=0){
   if(al<=.01||sc<=.01)return;
@@ -167,7 +186,7 @@ const T={
     cam+=clamp((u-s.d+.4)/.4)**2*1100;
     list.forEach(k=>{const p=eo((u-k.t)/.38);item(c,k.x+k.w/2-cam+W/2+(1-p)*130,640,1,p*1.6,(1-p)*7,c=>{
       if(k.acc){c.fillStyle=col(90,62);c.fillRect(-k.w/2-14,-62,(k.w+28)*eo((u-k.t-.15)/.35),124)}
-      label(c,k.word,0,0,84,col(70,11));
+      label(c,k.word,0,0,84,k.acc?col(70,11):s.dark?'#fff':col(70,11));
     })});
   },
   swap(c,s,u){
@@ -200,12 +219,12 @@ const T={
   object(c,s,u){
     const p=eo(u/.8),o=clamp((u-s.d+.4)/.35)**2;
     item(c,360-o*800,760+(1-p)*800+Math.sin(u*2)*12,(1+(1-p)*.8)*(1+u*.025),1,(1-p)*12+o*14,c=>image(c,s.pic,700),(1-p)*-.35+Math.sin(u*1.4)*.025);
-    words(c,s.line,210,70,u,s.d,false);
+    words(c,s.line,210,70,u,s.d,s.dark);
   },
   cta(c,s,u){
     item(c,360,340+Math.sin(u*2)*8,back(u/.6),1,0,c=>mark(c,300));
-    words(c,$('brand').value,610,100,u-.15,99,false);
-    words(c,s.line,745,54,u-.45,99,false);
+    words(c,$('brand').value,610,100,u-.15,99,s.dark);
+    words(c,s.line,745,54,u-.45,99,s.dark);
     item(c,360,910,back((u-.9)/.5)*(1+.03*Math.sin(Math.max(0,u-1.5)*6)),1,0,c=>pill(c,$('contact').value,col(70,13),col(95,68),56));
     if(u>1.2){const p=sm((u-1.2)/.8);cursor(c,740-230*p,1220-285*p,Math.sin(clamp((u-2)/.3)*Math.PI))}
   }
@@ -254,34 +273,47 @@ T.rays=(c,s,u)=>{const p=eo(u/.8);c.strokeStyle=col(90,65,.6);c.lineWidth=8;for(
 T.stripe=(c,s,u)=>{for(let i=0;i<5;i++){c.save();c.translate(360,640+(i-2)*180);c.rotate(-.16);c.fillStyle=col(90,55,.12);c.fillRect(-800+(u*90+i*120)%200,-30,1600,60);c.restore()}motionWords(c,s,u,'slideRight')};
 T.countdown=(c,s,u)=>{const p=back(u/.6);item(c,360,470,p,1,0,ctx=>{ctx.fillStyle=col(90,62);ctx.beginPath();ctx.arc(0,0,110,0,7);ctx.fill();label(ctx,String(Math.max(1,3-Math.floor(u))),0,5,120,col(90,10))});words(c,s.line,760,65,u,s.d,true)};
 const animationGroups={
- 'Фоны':['bgGlow','bgGrid','bgOrbs','bgBands','bgDots'],
+ 'Фоны':[],
  'Субтитры':['run','words','rise','drop','slideRight','pop','bounce','cascade','split','zoomWords','blurWords','rotateWords','waveWords','floatWords','typewriter','wipe'],
  'Акцент текста':['spotlight','outline','underline','frameWords','pillWords','orbit','rays','stripe'],
  'Инфографика':['swap','cards','stackCards','countdown','button','object'],
  'Переходы':['trLeft','trUp','trZoom','trIris'],
  'Бренд':['reveal','cta']
 };
+const backgroundSets={
+ 'Градиенты':['Аврора','Диагональное сияние','Центр внимания','Верхний свет','Нижний свет','Двойное свечение','Мягкий переход','Северное сияние'],
+ 'Квадратные сетки':['На весь экран','Верхний край','Нижний край','По бокам','Чистый центр','Углы','Световая сетка','Крупные квадраты'],
+ 'Полосы':['Диагональные','Вертикальные','Горизонтальные','Из центра','Кольца','Встречные диагонали','Боковые лучи','Мягкие ленты'],
+ 'Сетки точек':['На весь экран','Сверху','Снизу','По бокам','Чистый центр','Углы','Пульсация','Движущаяся волна'],
+ 'Волны':['Горизонтальные линии','Волны снизу','Волны сверху','Вертикальные волны','Двойная волна','Контурные волны','Волны от центра','Мягкие слои']
+};
+const backgroundPrefixes=['grad','grid','bands','dots','waves'];
+const backgroundIds=Object.entries(backgroundSets).map(([name,names],group)=>names.map((label,i)=>{const id='bg_'+backgroundPrefixes[group]+'_'+i;animationNames[id]=label;return id}));
+animationGroups['Фоны']=backgroundIds.flat();
 const transitionNames={trLeft:'left',trUp:'up',trZoom:'zoom',trIris:'iris'};
 const isBackground=type=>type.startsWith('bg');
 const isTransition=type=>type.startsWith('tr');
 let selectedAnimation='run',previewFrame=0,previewStart=0;
 function previewAnimation(type){
  cancelAnimationFrame(previewFrame);selectedAnimation=type;previewStart=performance.now();
- $('previewTitle').textContent=animationNames[type];$('previewDescription').textContent='Пример зациклен. Выберите строку сценария и примените анимацию.';
+ $('previewTitle').textContent=animationNames[type];$('previewDescription').textContent=isBackground(type)?'Фон движется непрерывно. Выберите сцену, чтобы применить его.':'Пример зациклен. Выберите строку сценария и примените анимацию.';
  document.querySelectorAll('#animationGrid button').forEach(button=>button.classList.toggle('active',button.dataset.type===type));
  const samplePic=document.createElement('canvas');samplePic.width=400;samplePic.height=400;const context=samplePic.getContext('2d');context.fillStyle=col(85,55);context.beginPath();context.roundRect(15,15,370,370,80);context.fill();context.fillStyle='#fff';context.font='bold 160px sans-serif';context.textAlign='center';context.fillText('✦',200,260);
  const sample={type:isBackground(type)||isTransition(type)?'words':type,background:isBackground(type)?type:'bgGlow',line:'Создавайте [яркие] видео',head:'Это просто',list:['быстро','ярко','красиво'],pic:pics[0]||samplePic,a:0,d:4,dark:!['run','cta','object'].includes(type)};
  function frame(now){if($('libraryPage').hidden)return;const time=((now-previewStart)/1000)%4;
-  if(isTransition(type)){const target=$('previewCanvas').getContext('2d'),phase=time%2.6,k=sm((phase-1)/.6);paint(A,{...sample,line:'Первая [сцена]'},Math.min(phase,1.3));paint(B,{...sample,line:'Следующая [сцена]',background:'bgOrbs'},Math.max(0,phase-1));target.clearRect(0,0,W,H);
+  if(isTransition(type)){const target=$('previewCanvas').getContext('2d'),phase=time%2.6,k=sm((phase-1)/.6);paint(A,{...sample,line:'Первая [сцена]'},Math.min(phase,1.3));paint(B,{...sample,line:'Следующая [сцена]',background:'bg_grid_0'},Math.max(0,phase-1));target.clearRect(0,0,W,H);
    if(type==='trLeft'||type==='trUp'){const horizontal=type==='trLeft';target.drawImage(A,horizontal?-k*W:0,horizontal?0:-k*H);target.drawImage(B,horizontal?(1-k)*W:0,horizontal?0:(1-k)*H)}
    else if(type==='trZoom'){target.save();target.translate(W/2,H/2);const z=phase<1.3?1+k:1.5-.5*k;target.scale(z,z);target.drawImage(k<.5?A:B,-W/2,-H/2);target.restore()}
    else{target.drawImage(A,0,0);target.save();target.beginPath();target.arc(360,780,k*1400,0,7);target.clip();target.drawImage(B,0,0);target.restore()}
-  }else paint($('previewCanvas'),sample,time);previewFrame=requestAnimationFrame(frame)}
+  }else if(isBackground(type))bg($('previewCanvas').getContext('2d'),(now-previewStart)/1000,true,type);else paint($('previewCanvas'),sample,time);previewFrame=requestAnimationFrame(frame)}
  previewFrame=requestAnimationFrame(frame);
 }
+function showItems(ids){const grid=$('animationGrid');grid.replaceChildren();ids.forEach(type=>{const button=document.createElement('button');button.type='button';button.dataset.type=type;button.textContent=animationNames[type]+'  ▶';button.onclick=()=>previewAnimation(type);grid.append(button)});previewAnimation(ids[0])}
+function showBackgroundGroup(index){$('backgroundGroups').querySelectorAll('button').forEach(button=>button.classList.toggle('active',Number(button.dataset.index)===index));showItems(backgroundIds[index])}
+Object.keys(backgroundSets).forEach((name,index)=>{const button=document.createElement('button');button.type='button';button.dataset.index=index;button.textContent=name;button.onclick=()=>showBackgroundGroup(index);$('backgroundGroups').append(button)});
 function showCategory(category){
  $('categories').querySelectorAll('button').forEach(button=>button.classList.toggle('active',button.dataset.category===category));
- const grid=$('animationGrid');grid.replaceChildren();animationGroups[category].forEach(type=>{const button=document.createElement('button');button.type='button';button.dataset.type=type;button.textContent=animationNames[type]+'  ▶';button.onclick=()=>previewAnimation(type);grid.append(button)});previewAnimation(animationGroups[category][0]);
+ $('backgroundGroups').hidden=category!=='Фоны';if(category==='Фоны')showBackgroundGroup(0);else showItems(animationGroups[category]);
 }
 Object.keys(animationGroups).forEach(category=>{const button=document.createElement('button');button.type='button';button.dataset.category=category;button.textContent=category;button.onclick=()=>showCategory(category);$('categories').append(button)});
 $('libraryTab').onclick=()=>{stop();$('editor').hidden=true;$('libraryPage').hidden=false;$('libraryTab').setAttribute('aria-current','page');$('editorTab').removeAttribute('aria-current');showCategory('Фоны')};

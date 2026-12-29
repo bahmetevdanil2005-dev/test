@@ -227,7 +227,7 @@ const T={
     const list=tokens(s.line).map((k,i)=>{k.w=c.measureText(k.word).width;k.x=x;x+=k.w+34;k.t=.1+i*Math.min(.32,(s.d-1)/12);return k});
     let cam=list[0].w/2;list.forEach(k=>{const p=sm((u-k.t)/.42);cam+=(k.x+k.w/2-cam)*p});
     cam+=clamp((u-s.d+.4)/.4)**2*1100;
-    list.forEach(k=>{const p=eo((u-k.t)/.38);item(c,k.x+k.w/2-cam+W/2+(1-p)*130,640,1,p*1.6,(1-p)*7,c=>{
+    list.forEach(k=>{const p=eo((u-k.t)/.38);item(c,k.x+k.w/2-cam+W/2+(1-p)*130,640,1,p*1.6,0,c=>{
       if(k.acc){c.fillStyle=col(90,62);c.fillRect(-k.w/2-14,-62,(k.w+28)*eo((u-k.t-.15)/.35),124)}
       label(c,k.word,0,0,84,k.acc?col(70,11):s.dark?'#fff':col(70,11));
     })});
@@ -350,15 +350,35 @@ function subtitleComposition(c,s,u,mode){
   if(mode==='subRibbon')shift=Math.sin(elapsed*.8+r)*25+(1-p)*(r%2?220:-220);
   let xx=x;
   row.forEach((word,i)=>{const index=rows.slice(0,r).reduce((n,a)=>n+a.length,0)+i;let alpha=p*out;
-   if(mode==='subFollow'||mode==='subFocus'){const timing=Math.max(.2,Math.min(.5,(s.d-.5)/parts.length)),active=Math.min(parts.length-1,Math.floor(elapsed/timing));alpha*=index<=active?1:.12;if(mode==='subFocus')alpha*=index===active?1:.18}
+   if(mode==='subFollow'||mode==='subFocus'){const timing=Math.max(.2,Math.min(.5,(s.d-.5)/parts.length)),active=Math.min(parts.length-1,Math.floor(elapsed/timing));alpha*=mode==='subFocus'?(index===active?1:0):(index<=active?1:0)}
    item(c,xx+word.w*fit/2+shift,y+yy,scale,alpha,0,ctx=>label(ctx,word.word,0,0,size,ink),angle);xx+=(word.w+gap)*fit;
   });
  });c.restore();
 }
 Object.keys(subtitleNames).forEach(mode=>{T[mode]=(c,s,u)=>subtitleComposition(c,s,u,mode)});
+const subtitleStoryNames={subArc:'Нить над словами',subArcBelow:'Нить под словами',subArcCenter:'Дуги по центру',subCamRight:'Камера вправо',subCamLeft:'Камера влево',subCamUp:'Камера вверх',subCamDown:'Камера вниз',subCamTwo:'Камера между парами'};
+Object.assign(animationNames,subtitleStoryNames);
+function storySubtitle(c,s,u,mode){
+ const parts=s.line.replace(/[\[\]]/g,'').trim().split(/\s+/).filter(Boolean);if(!parts.length)return;
+ const isArc=mode.startsWith('subArc'),isVertical=mode==='subCamUp'||mode==='subCamDown',reverse=mode==='subCamLeft'||mode==='subCamDown';
+ const step=isVertical?360:500,tempo=Math.max(.35,(s.d-.25)/parts.length),position=Math.max(0,Math.min(parts.length-1,(u-.12)/tempo));
+ const active=Math.floor(position),fraction=sm((position-active-.45)/.45),camera=active+fraction;
+ const dir=reverse?-1:1,view=mode==='subCamTwo'?Math.max(0,camera-.45):camera;
+ c.save();c.translate(W/2,H/2);if(isVertical)c.translate(0,-view*step*dir);else c.translate(-view*step*dir,0);
+ const ink=s.dark?'#fff':'#111',size=92;c.font=font(size);
+ for(let i=0;i<parts.length;i++){
+  const x=isVertical?0:i*step*dir,y=isVertical?i*step*dir:0;
+  if(isArc&&i>0){const progress=sm((position-(i-1)-.2)/.65);if(progress>0){const from=(i-1)*step,arch=mode==='subArcBelow'?145:mode==='subArcCenter'?(i%2?115:-115):-145;
+    c.save();c.strokeStyle=ink;c.lineWidth=4;c.globalAlpha=progress;c.beginPath();c.moveTo(from+110,0);const end=from+110+(step-220)*progress,curve=arch*Math.sin(Math.PI*progress);c.quadraticCurveTo(from+step/2,arch,end,curve);c.stroke();c.restore()}}
+  const shown=eo((position-i+.15)/.35);if(shown<=0)continue;const width=c.measureText(parts[i]).width,fit=Math.min(1,370/Math.max(1,width));
+  item(c,x,y,fit,shown,0,ctx=>label(ctx,parts[i],0,0,size,ink));
+ }
+ c.restore();
+}
+Object.keys(subtitleStoryNames).forEach(mode=>{T[mode]=(c,s,u)=>storySubtitle(c,s,u,mode)});
 const animationGroups={
  'Фоны':[],
- 'Субтитры':['run','words','subCamera','subPoster','subFollow','subColumns','subDiagonal','subFocus','subStack','subOrbit','subHeadline','subSplit','subRibbon','subPush','subZoomOut','subVertical'],
+ 'Субтитры':['run','subPoster','subFocus','subStack','subSplit','subVertical','subArc','subArcBelow','subArcCenter','subCamRight','subCamLeft','subCamUp','subCamDown','subCamTwo'],
  'Акцент текста':['spotlight','outline','underline','frameWords','pillWords','orbit','rays','stripe'],
  'Инфографика':['swap','cards','stackCards','countdown','button','object'],
  'Переходы':['trLeft','trUp','trZoom','trIris'],

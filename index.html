@@ -356,29 +356,41 @@ function subtitleComposition(c,s,u,mode){
  });c.restore();
 }
 Object.keys(subtitleNames).forEach(mode=>{T[mode]=(c,s,u)=>subtitleComposition(c,s,u,mode)});
-const subtitleStoryNames={subArc:'Нить над словами',subArcBelow:'Нить под словами',subArcCenter:'Дуги по центру',subCamRight:'Камера вправо',subCamLeft:'Камера влево',subCamUp:'Камера вверх',subCamDown:'Камера вниз',subCamTwo:'Камера между парами'};
-Object.assign(animationNames,subtitleStoryNames);
-function storySubtitle(c,s,u,mode){
+animationNames.subArc='Слова и дуговая нить';
+function storySubtitle(c,s,u){
  const parts=s.line.replace(/[\[\]]/g,'').trim().split(/\s+/).filter(Boolean);if(!parts.length)return;
- const isArc=mode.startsWith('subArc'),isVertical=mode==='subCamUp'||mode==='subCamDown',reverse=mode==='subCamLeft'||mode==='subCamDown';
- const step=isVertical?360:500,tempo=Math.max(.35,(s.d-.25)/parts.length),position=Math.max(0,Math.min(parts.length-1,(u-.12)/tempo));
- const active=Math.floor(position),fraction=sm((position-active-.45)/.45),camera=active+fraction;
- const dir=reverse?-1:1,view=mode==='subCamTwo'?Math.max(0,camera-.45):camera;
- c.save();c.translate(W/2,H/2);if(isVertical)c.translate(0,-view*step*dir);else c.translate(-view*step*dir,0);
- const ink=s.dark?'#fff':'#111',size=92;c.font=font(size);
- for(let i=0;i<parts.length;i++){
-  const x=isVertical?0:i*step*dir,y=isVertical?i*step*dir:0;
-  if(isArc&&i>0){const progress=sm((position-(i-1)-.2)/.65);if(progress>0){const from=(i-1)*step,arch=mode==='subArcBelow'?145:mode==='subArcCenter'?(i%2?115:-115):-145;
-    c.save();c.strokeStyle=ink;c.lineWidth=4;c.globalAlpha=progress;c.beginPath();c.moveTo(from+110,0);const end=from+110+(step-220)*progress,curve=arch*Math.sin(Math.PI*progress);c.quadraticCurveTo(from+step/2,arch,end,curve);c.stroke();c.restore()}}
-  const shown=eo((position-i+.15)/.35);if(shown<=0)continue;const width=c.measureText(parts[i]).width,fit=Math.min(1,370/Math.max(1,width));
-  item(c,x,y,fit,shown,0,ctx=>label(ctx,parts[i],0,0,size,ink));
+ const size=132,ink=s.dark?'#fff':'#111';c.font=font(size);
+ // Направления чередуются: каждая пара слов получает собственный маршрут.
+ const directions=[[1,0],[0,1],[-1,0],[0,1],[1,0],[1,0],[0,-1],[1,0],[0,-1],[-1,0]];
+ const nodes=[{x:0,y:0}];for(let i=1;i<parts.length;i++){const d=directions[(i-1)%directions.length],prev=nodes[i-1];nodes.push({x:prev.x+d[0]*1120,y:prev.y+d[1]*760})}
+ const point=(a,b,t)=>({x:a.x+(b.x-a.x)*t,y:a.y+(b.y-a.y)*t});
+ const curves=[];
+ for(let i=0;i<nodes.length-1;i++){
+  const a=nodes[i],b=nodes[i+1],dx=b.x-a.x,dy=b.y-a.y,len=Math.hypot(dx,dy),ux=dx/len,uy=dy/len,nx=-uy,ny=ux;
+  const halfA=Math.min(270,c.measureText(parts[i]).width/2)+55,halfB=Math.min(270,c.measureText(parts[i+1]).width/2)+55;
+  const clearanceA=ux?halfA:135,clearanceB=ux?halfB:135;
+  const start={x:a.x+ux*clearanceA,y:a.y+uy*clearanceA},end={x:b.x-ux*clearanceB,y:b.y-uy*clearanceB};
+  const bend=([220,-280,340,-210,260,-330][i%6]),skew=[.24,.38,.30,.42][i%4];
+  const c1={x:start.x+(end.x-start.x)*skew+nx*bend,y:start.y+(end.y-start.y)*skew+ny*bend};
+  const c2={x:end.x-(end.x-start.x)*(1-skew)+nx*bend*.8,y:end.y-(end.y-start.y)*(1-skew)+ny*bend*.8};
+  curves.push({start,c1,c2,end});
  }
+ const bezier=(q,t)=>{const a=point(q.start,q.c1,t),b=point(q.c1,q.c2,t),d=point(q.c2,q.end,t),e=point(a,b,t),f=point(b,d,t);return {a,e,p:point(e,f,t)}};
+ const segmentTime=Math.max(.35,(s.d-.25)/Math.max(1,parts.length-1)),current=Math.min(parts.length-1,Math.floor(Math.max(0,u)/segmentTime));
+ let progress=0,camera=nodes[current];
+ if(current<curves.length){const local=(Math.max(0,u)-current*segmentTime)/segmentTime;progress=sm((local-.18)/.65);const q=curves[current],path=bezier(q,progress).p;
+  // Камера стартует со слова, следует за кривой и мягко останавливается на следующем.
+  if(local<.18)camera=nodes[current];else if(local<.83){const blend=sm((local-.18)/.13);camera=point(nodes[current],path,blend)}else camera=point(q.end,nodes[current+1],sm((local-.83)/.17));
+ }
+ c.save();c.translate(W/2-camera.x,H/2-camera.y);c.strokeStyle=ink;c.lineWidth=4;c.lineCap='round';
+ curves.forEach((q,i)=>{const amount=i<current?1:i===current?progress:0;if(amount<=0)return;const partial=bezier(q,amount);c.beginPath();c.moveTo(q.start.x,q.start.y);c.bezierCurveTo(partial.a.x,partial.a.y,partial.e.x,partial.e.y,partial.p.x,partial.p.y);c.stroke()});
+ nodes.forEach((node,i)=>{const visible=i<=current?1:i===current+1?sm((progress-.65)/.3):0;if(visible<=0)return;const word=parts[i],width=c.measureText(word).width,fit=Math.min(1,540/Math.max(1,width));item(c,node.x,node.y,fit,visible,0,ctx=>label(ctx,word,0,0,size,ink))});
  c.restore();
 }
-Object.keys(subtitleStoryNames).forEach(mode=>{T[mode]=(c,s,u)=>storySubtitle(c,s,u,mode)});
+T.subArc=(c,s,u)=>storySubtitle(c,s,u);
 const animationGroups={
  'Фоны':[],
- 'Субтитры':['run','subPoster','subFocus','subStack','subSplit','subVertical','subArc','subArcBelow','subArcCenter','subCamRight','subCamLeft','subCamUp','subCamDown','subCamTwo'],
+ 'Субтитры':['run','subPoster','subFocus','subStack','subSplit','subVertical','subArc'],
  'Акцент текста':['spotlight','outline','underline','frameWords','pillWords','orbit','rays','stripe'],
  'Инфографика':['swap','cards','stackCards','countdown','button','object'],
  'Переходы':['trLeft','trUp','trZoom','trIris'],

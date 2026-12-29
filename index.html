@@ -55,7 +55,7 @@ const A=mk(),B=mk();
 const clamp=x=>Math.max(0,Math.min(1,x)),eo=x=>1-(1-clamp(x))**3,sm=x=>(x=clamp(x))*x*(3-2*x);
 const back=x=>{x=clamp(x);return 1+2.7*(x-1)**3+1.7*(x-1)**2};
 let logo=null,pics=[],scenes=[],dur=30,hue=88,voices=[],voiceScript='',voiceNodes=[],choices=[];
-const animationNames={auto:'Автоматически',run:'Бегущая строка',words:'Слова лесенкой',swap:'Смена слов',cards:'Карточки',reveal:'Появление бренда',button:'Кнопка',object:'Изображение',cta:'Финал'};
+const animationNames={rise:'Слова снизу',drop:'Слова сверху',slideRight:'Встречный сдвиг',pop:'Пружина',zoomWords:'Наезд на слова',blurWords:'Из размытия',rotateWords:'Поворот слов',waveWords:'Волна',cascade:'Каскад строк',spotlight:'Световой акцент',typewriter:'Печатная машинка',wipe:'Проявление слева',split:'Раскрытие из центра',bounce:'Подпрыгивание',floatWords:'Парящие слова',outline:'Контур и заливка',underline:'Линия под текстом',frameWords:'Текст в рамке',pillWords:'Акцентные плашки',stackCards:'Стопка карточек',orbit:'Орбита акцентов',rays:'Лучевой акцент',countdown:'Цифровой ритм',stripe:'Динамичные полосы',auto:'Автоматически',run:'Бегущая строка',words:'Слова лесенкой',swap:'Смена слов',cards:'Карточки',reveal:'Появление бренда',button:'Кнопка',object:'Изображение',cta:'Финал'};
 function updateLibrary(lines){
  const select=$('sceneChoice'),old=select.value;select.replaceChildren();
  lines.forEach((line,i)=>{const option=document.createElement('option');option.value=i;option.textContent=`${i+1}. ${line.replace(/[\[\]]/g,'').slice(0,55)} — ${animationNames[choices[i]||'auto']}`;select.append(option)});
@@ -97,7 +97,7 @@ function direct(){
   const ru={run:'бегущая строка',words:'слова лесенкой',swap:'смена слов',cards:'карточки',reveal:'появление бренда',button:'клик по кнопке',object:'объект в кадре',cta:'финал'};
   const mv={left:'уезд вбок',up:'камера вниз',zoom:'наезд',iris:'круг'};
   updateLibrary(lines);
-  $('plan').textContent=scenes.map((s,i)=>`${s.a.toFixed(1)} с: ${ru[s.type]}${i?' ('+mv[s.move]+')':''}`).join('\n');
+  $('plan').textContent=scenes.map((s,i)=>`${s.a.toFixed(1)} с: ${animationNames[s.type]||ru[s.type]}${i?' ('+mv[s.move]+')':''}`).join('\n');
   draw(+$('seek').value/1000*dur);
 }
 
@@ -206,8 +206,55 @@ const T={
     if(u>1.2){const p=sm((u-1.2)/.8);cursor(c,740-230*p,1220-285*p,Math.sin(clamp((u-2)/.3)*Math.PI))}
   }
 };
+// Набор независимых текстовых приёмов использует тот же холст и палитру, что и сцены ролика.
+function motionWords(c,s,u,mode){
+ const size=72, gap=20, maxWidth=610, list=tokens(s.line);c.font=font(size);
+ const rows=[[]];let width=0;
+ list.forEach(token=>{token.w=c.measureText(token.word).width;if(width+token.w>maxWidth&&rows[rows.length-1].length){rows.push([]);width=0}rows[rows.length-1].push(token);width+=token.w+gap});
+ const rowHeight=Math.min(100,820/Math.max(1,rows.length));let index=0;
+ const exit=clamp((u-s.d+.35)/.35), count=list.length;
+ rows.forEach((row,r)=>{const total=row.reduce((n,k)=>n+k.w+gap,-gap),fit=Math.min(1,maxWidth/Math.max(1,total));let x=(W-total*fit)/2;
+  row.forEach(k=>{const delay=Math.min(.12,Math.max(.025,(s.d-.8)/Math.max(count,1)))*index;const p=eo((u-.08-delay)/.55),spring=back((u-.08-delay)/.65),baseX=x+k.w*fit/2,baseY=640+(r-(rows.length-1)/2)*rowHeight;
+   let dx=0,dy=0,scale=fit,angle=0,blur=0,alpha=p*(1-exit);
+   if(mode==='rise'||mode==='cascade')dy=(1-p)*150;
+   if(mode==='drop')dy=-(1-p)*180;
+   if(mode==='slideRight')dx=(1-p)*(index%2?240:-240);
+   if(mode==='split')dx=(1-p)*(baseX<360?-220:220);
+   if(mode==='pop'||mode==='bounce')scale*=spring;
+   if(mode==='bounce')dy=-Math.abs(Math.sin(p*Math.PI*2))*(1-p)*90;
+   if(mode==='zoomWords')scale*=.35+p*.65;
+   if(mode==='blurWords')blur=(1-p)*20;
+   if(mode==='rotateWords')angle=(1-p)*(index%2?-.7:.7);
+   if(mode==='waveWords')dy=(1-p)*100+Math.sin(u*3+index*.8)*12*p;
+   if(mode==='floatWords')dy=(1-p)*100+Math.sin(u*1.7+index)*9*p;
+   if(mode==='cascade')dx=(1-p)*(r%2?100:-100);
+   if(mode==='spotlight')scale*=1+.08*Math.sin(u*3-index)*p;
+   if(mode==='typewriter'&&u<.1+index*.16){x+=(k.w+gap)*fit;index++;return}
+   item(c,baseX+dx,baseY+dy,scale,alpha,blur,ctx=>{
+    if(mode==='wipe'){ctx.beginPath();ctx.rect(-k.w/2-20,-size,Math.max(0,(k.w+40)*p),size*2);ctx.clip()}
+    if(k.acc||mode==='pillWords'){ctx.fillStyle=col(90,62);ctx.beginPath();ctx.roundRect(-k.w/2-12,-size*.62,k.w+24,size*1.24,14);ctx.fill()}
+    const ink=k.acc||mode==='pillWords'?col(90,10):'#fff';
+    if(mode==='outline'){ctx.font=font(size);ctx.textAlign='center';ctx.textBaseline='middle';ctx.strokeStyle=col(90,65);ctx.lineWidth=7;ctx.strokeText(k.word,0,0)}
+    label(ctx,k.word,0,0,size,ink);
+    if(mode==='underline'){ctx.strokeStyle=col(90,65);ctx.lineWidth=7;ctx.beginPath();ctx.moveTo(-k.w/2,48);ctx.lineTo(-k.w/2+k.w*p,48);ctx.stroke()}
+   },angle);x+=(k.w+gap)*fit;index++;
+  });
+ });
+ if(mode==='frameWords'){const p=eo(u/.7);c.strokeStyle=col(90,65,.8);c.lineWidth=6;c.strokeRect(45,640-Math.min(500,rows.length*rowHeight/2+65),630*p,Math.min(1000,rows.length*rowHeight+130));}
+}
+const textModes=['rise','drop','slideRight','pop','zoomWords','blurWords','rotateWords','waveWords','cascade','spotlight','typewriter','wipe','split','bounce','floatWords','outline','underline','frameWords','pillWords'];
+textModes.forEach(mode=>{T[mode]=(c,s,u)=>motionWords(c,s,u,mode)});
+T.stackCards=(c,s,u)=>{for(let i=2;i>=0;i--){const p=back((u-i*.12)/.65);item(c,360+(i-1)*35,640+(i-1)*35,p,1,0,ctx=>{ctx.fillStyle=i===0?col(90,62):col(55,25+i*5);ctx.beginPath();ctx.roundRect(-290,-145,580,290,30);ctx.fill();},(i-1)*.07)}words(c,s.line,640,55,u,s.d,false)};
+T.orbit=(c,s,u)=>{for(let i=0;i<6;i++){const a=u*.7+i*Math.PI/3,r=220+20*Math.sin(u+i);c.fillStyle=col(90,65,.65);c.beginPath();c.arc(360+Math.cos(a)*r,640+Math.sin(a)*r,12+i*2,0,7);c.fill()}motionWords(c,s,u,'pop')};
+T.rays=(c,s,u)=>{const p=eo(u/.8);c.strokeStyle=col(90,65,.6);c.lineWidth=8;for(let i=0;i<12;i++){const a=i*Math.PI/6+u*.08;c.beginPath();c.moveTo(360+Math.cos(a)*260,640+Math.sin(a)*260);c.lineTo(360+Math.cos(a)*(260+90*p),640+Math.sin(a)*(260+90*p));c.stroke()}motionWords(c,s,u,'zoomWords')};
+T.stripe=(c,s,u)=>{for(let i=0;i<5;i++){c.save();c.translate(360,640+(i-2)*180);c.rotate(-.16);c.fillStyle=col(90,55,.12);c.fillRect(-800+(u*90+i*120)%200,-30,1600,60);c.restore()}motionWords(c,s,u,'slideRight')};
+T.countdown=(c,s,u)=>{const p=back(u/.6);item(c,360,470,p,1,0,ctx=>{ctx.fillStyle=col(90,62);ctx.beginPath();ctx.arc(0,0,110,0,7);ctx.fill();label(ctx,String(Math.max(1,3-Math.floor(u))),0,5,120,col(90,10))});words(c,s.line,760,65,u,s.d,true)};
 const animationGroups={
- 'Текст':['run','words','swap'], 'Элементы':['cards','button','object'], 'Бренд и финал':['reveal','cta']
+ 'Движение текста':['run','words','rise','drop','slideRight','pop','bounce','cascade','split'],
+ 'Эффекты текста':['zoomWords','blurWords','rotateWords','waveWords','floatWords','typewriter','wipe'],
+ 'Акценты':['spotlight','outline','underline','frameWords','pillWords','orbit','rays','stripe'],
+ 'Карточки и элементы':['swap','cards','stackCards','countdown','button','object'],
+ 'Бренд и финал':['reveal','cta']
 };
 let selectedAnimation='run',previewFrame=0,previewStart=0;
 function previewAnimation(type){
@@ -224,7 +271,7 @@ function showCategory(category){
  const grid=$('animationGrid');grid.replaceChildren();animationGroups[category].forEach(type=>{const button=document.createElement('button');button.type='button';button.dataset.type=type;button.textContent=animationNames[type]+'  ▶';button.onclick=()=>previewAnimation(type);grid.append(button)});previewAnimation(animationGroups[category][0]);
 }
 Object.keys(animationGroups).forEach(category=>{const button=document.createElement('button');button.type='button';button.dataset.category=category;button.textContent=category;button.onclick=()=>showCategory(category);$('categories').append(button)});
-$('libraryTab').onclick=()=>{stop();$('editor').hidden=true;$('libraryPage').hidden=false;$('libraryTab').setAttribute('aria-current','page');$('editorTab').removeAttribute('aria-current');showCategory('Текст')};
+$('libraryTab').onclick=()=>{stop();$('editor').hidden=true;$('libraryPage').hidden=false;$('libraryTab').setAttribute('aria-current','page');$('editorTab').removeAttribute('aria-current');showCategory('Движение текста')};
 $('editorTab').onclick=()=>{cancelAnimationFrame(previewFrame);$('libraryPage').hidden=true;$('editor').hidden=false;$('editorTab').setAttribute('aria-current','page');$('libraryTab').removeAttribute('aria-current');draw(+$('seek').value/1000*dur)};
 $('applyAnimation').onclick=()=>{const i=Number($('sceneChoice').value);if(!scenes[i])return;if(selectedAnimation==='object'&&!pics.length){$('applyStatus').textContent='Сначала загрузите изображение в редакторе.';return}choices[i]=selectedAnimation;direct();$('sceneChoice').value=String(i);$('applyStatus').textContent=`«${animationNames[selectedAnimation]}» применена к сцене ${i+1}.`};
 $('resetAnimation').onclick=()=>{const i=Number($('sceneChoice').value);if(!scenes[i])return;choices[i]='auto';direct();$('sceneChoice').value=String(i);$('applyStatus').textContent=`Для сцены ${i+1} включён автоматический выбор.`};

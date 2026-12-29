@@ -1,0 +1,334 @@
+<!doctype html>
+<html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Режиссёр: моушен-видео из сценария</title>
+<link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@600;800;900&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light;--bg:#eef2ee;--card:#fff;--ink:#0d1f14;--line:#cdd8cf;--acc:#1f7a3a}
+@media(prefers-color-scheme:dark){:root{color-scheme:dark;--bg:#0c1510;--card:#14211a;--ink:#e8f3ea;--line:#2a3d31;--acc:#8ee63a}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:600 14px Montserrat,system-ui,sans-serif}
+main{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,400px);gap:24px;max-width:960px;margin:auto;padding:20px}
+@media(max-width:720px){main{grid-template-columns:minmax(0,1fr)}}
+label{display:block;margin:10px 0 4px}
+textarea,input,select,button{width:100%;font:inherit;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:8px;padding:10px}
+textarea{min-height:170px;line-height:1.5}button{cursor:pointer;margin-top:10px}button.main{background:var(--acc);color:var(--bg);border-color:var(--acc)}
+button:disabled{opacity:.5}.row{display:flex;gap:8px}.row>*{flex:1;min-width:0}
+canvas{width:100%;max-height:82vh;object-fit:contain;border-radius:14px;background:#000}
+#plan,#msg{white-space:pre-line;opacity:.8;line-height:1.6}h1{font-size:22px;margin:0 0 6px}
+
+[hidden]{display:none!important}.topnav{max-width:960px;margin:20px auto 0;padding:0 20px;display:flex;gap:8px}.topnav button{width:auto}.topnav button[aria-current="page"]{background:var(--acc);color:var(--bg)}
+.library-layout{display:grid;grid-template-columns:1fr minmax(230px,340px);gap:24px}.library-panel{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:20px}.categories{display:flex;gap:8px;flex-wrap:wrap}.categories button{width:auto}.categories button.active{background:var(--acc);color:var(--bg)}.animation-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.animation-grid button{text-align:left;min-height:75px}.animation-grid button.active{border:2px solid var(--acc)}.preview-note{line-height:1.6;opacity:.8}.library-preview{max-height:55vh}.scene-select{margin-bottom:10px}@media(max-width:720px){.library-layout{grid-template-columns:1fr}.animation-grid{grid-template-columns:1fr 1fr}}
+</style></head><body><nav class="topnav" aria-label="Разделы"><button id="editorTab" aria-current="page">Редактор</button><button id="libraryTab">Библиотека анимаций</button></nav><main id="editor">
+<section>
+<h1>Режиссёр</h1>
+<label for="script">Сценарий: одна строка — одна сцена</label>
+<textarea id="script">Вы сидите в [кафе] и ловите Wi-Fi?
+А кто ещё видит ваши [данные]?
+Встречайте [DinoVPN]
+Защищает: пароли, переписки, платежи
+Трафик [зашифрован]
+Включается [одной кнопкой]
+Подключайтесь</textarea>
+<div class="row"><div><label for="brand">Название</label><input id="brand" value="DinoVPN"></div>
+<div><label for="contact">Кнопка в финале</label><input id="contact" value="@tutavpn"></div></div>
+<div class="row"><div><label for="sec">Секунды</label><input id="sec" type="number" min="10" max="90" value="30"></div>
+<div><label for="pal">Палитра</label><select id="pal"><option value="88">Зелёная</option><option value="215">Синяя</option><option value="268">Фиолетовая</option><option value="24">Оранжевая</option></select></div></div>
+<label for="logo">Логотип (PNG без фона)</label><input id="logo" type="file" accept="image/*">
+<label for="pics">Картинки объектов и скриншоты (PNG, можно несколько)</label><input id="pics" type="file" accept="image/*" multiple>
+<label for="worker">Адрес вашего воркера и тема, если сценарий пишет Gemini</label>
+<input id="worker" placeholder="https://имя.workers.dev"><input id="topic" placeholder="Тема ролика" aria-label="Тема ролика">
+<button id="ai">Написать сценарий</button>
+<div class="row"><button id="voice">Создать озвучку</button><select id="voiceName" aria-label="Голос"><option>Kore</option><option>Charon</option><option>Aoede</option><option>Fenrir</option><option>Puck</option></select></div>
+<p id="voiceStatus">Озвучка не создана</p><p id="plan"></p>
+</section>
+<section>
+<canvas id="cv" width="720" height="1280"></canvas>
+<input id="seek" type="range" min="0" max="1000" value="0" aria-label="Время">
+<div class="row"><button id="play">Смотреть</button><button id="rec" class="main">Скачать видео</button></div>
+<p id="msg"></p>
+</section>
+</main>
+<main id="libraryPage" hidden><div class="library-layout" style="grid-column:1/-1"><section class="library-panel"><h1>Библиотека анимаций</h1><p class="preview-note">Выберите категорию и нажмите на анимацию, чтобы увидеть её в движении.</p><div class="categories" id="categories"></div><div class="animation-grid" id="animationGrid"></div><h2>Применить к сцене</h2><label for="sceneChoice">Строка сценария</label><select class="scene-select" id="sceneChoice"></select><button class="main" id="applyAnimation">Применить выбранную анимацию</button><button id="resetAnimation">Вернуть автоматический выбор</button><p id="applyStatus" role="status"></p><p class="preview-note">Для карточек и смены слов используйте строку «Заголовок: один, два». Для анимации изображения загрузите картинку в редакторе.</p><div id="library"></div></section><section class="library-panel"><h2 id="previewTitle">Предпросмотр</h2><canvas class="library-preview" id="previewCanvas" width="720" height="1280"></canvas><p class="preview-note" id="previewDescription">Нажмите на анимацию, чтобы посмотреть пример.</p></section></div></main>
+<script>
+const $=id=>document.getElementById(id),W=720,H=1280,g=$('cv').getContext('2d');
+const mk=()=>{const c=document.createElement('canvas');c.width=W;c.height=H;return c};
+const A=mk(),B=mk();
+const clamp=x=>Math.max(0,Math.min(1,x)),eo=x=>1-(1-clamp(x))**3,sm=x=>(x=clamp(x))*x*(3-2*x);
+const back=x=>{x=clamp(x);return 1+2.7*(x-1)**3+1.7*(x-1)**2};
+let logo=null,pics=[],scenes=[],dur=30,hue=88,voices=[],voiceScript='',voiceNodes=[],choices=[];
+const animationNames={auto:'Автоматически',run:'Бегущая строка',words:'Слова лесенкой',swap:'Смена слов',cards:'Карточки',reveal:'Появление бренда',button:'Кнопка',object:'Изображение',cta:'Финал'};
+function updateLibrary(lines){
+ const select=$('sceneChoice'),old=select.value;select.replaceChildren();
+ lines.forEach((line,i)=>{const option=document.createElement('option');option.value=i;option.textContent=`${i+1}. ${line.replace(/[\[\]]/g,'').slice(0,55)} — ${animationNames[choices[i]||'auto']}`;select.append(option)});
+ if([...select.options].some(o=>o.value===old))select.value=old;
+ $('applyAnimation').disabled=!lines.length;$('resetAnimation').disabled=!lines.length;
+}
+const col=(s,l,a=1)=>`hsla(${hue},${s}%,${l}%,${a})`;
+const font=s=>`900 ${s}px Montserrat,system-ui,sans-serif`;
+
+/* режиссёр: выбирает тип сцены по смыслу строки, тайминг и переход */
+function direct(){
+  const lines=$('script').value.split('\n').map(s=>s.trim()).filter(Boolean).slice(0,16);
+  const brand=$('brand').value.trim().toLowerCase();
+  dur=Math.max(10,Math.min(90,+$('sec').value||30));hue=+$('pal').value;
+  let pic=0,revealed=false,flip=false;
+  scenes=lines.map((line,i)=>{
+    const plain=line.replace(/[\[\]]/g,'');
+    const list=(plain.includes(':')?plain.split(':')[1]:'').split(',').map(s=>s.trim()).filter(Boolean);
+    let type='words';
+    if(i===lines.length-1)type='cta';
+    else if(i===0)type='run';
+    else if(list.length>1)type=list.every(s=>s.length<14)&&!flip?(flip=true,'swap'):'cards';
+    else if(brand&&plain.toLowerCase().includes(brand)&&!revealed){type='reveal';revealed=true}
+    else if(/кнопк|клик|нажм|включ|подключ/i.test(plain))type='button';
+    else if(pics.length&&i%2===0)type='object';
+    type=choices[i]&&choices[i]!=='auto'?choices[i]:type;
+    if((type==='swap'||type==='cards')&&!list.length)list.push(plain);
+    if(type==='object'&&!pics.length)type='words';
+    const s={type,line,list,head:plain.split(':')[0],weight:2+plain.split(/\s+/).length*.28+(list.length>1?1:0)};
+    if(type==='object')s.pic=pics[pic++%pics.length];
+    s.dark=!['run','cta','object'].includes(type);
+    return s;
+  });
+  const usable=voices.length===scenes.length&&voiceScript===$('script').value;
+  const total=scenes.reduce((n,s)=>n+s.weight,0);let t=0;
+  if(usable)dur=voices.reduce((n,v)=>n+Math.max(1,v.duration+.35),0);
+  const moves=['left','up','zoom','left','iris','up'];
+  scenes.forEach((s,i)=>{s.a=t;s.d=usable?Math.max(1,voices[i].duration+.35):s.weight/total*dur;t+=s.d;s.move=s.type==='cta'?'iris':moves[(i+moves.length-1)%moves.length]});
+  const ru={run:'бегущая строка',words:'слова лесенкой',swap:'смена слов',cards:'карточки',reveal:'появление бренда',button:'клик по кнопке',object:'объект в кадре',cta:'финал'};
+  const mv={left:'уезд вбок',up:'камера вниз',zoom:'наезд',iris:'круг'};
+  updateLibrary(lines);
+  $('plan').textContent=scenes.map((s,i)=>`${s.a.toFixed(1)} с: ${ru[s.type]}${i?' ('+mv[s.move]+')':''}`).join('\n');
+  draw(+$('seek').value/1000*dur);
+}
+
+/* рисование */
+function bg(c,t,dark){
+  c.fillStyle=dark?col(70,7):col(60,98);c.fillRect(0,0,W,H);
+  [[80,150,430],[680,380,380],[140,1100,500],[620,1230,420]].forEach(([x,y,r],i)=>{
+    x+=60*Math.sin(t*.7+i*2);y+=80*Math.cos(t*.5+i);
+    const q=c.createRadialGradient(x,y,0,x,y,r),l=dark?22+i*3:62+i*4;
+    q.addColorStop(0,col(75,l,.85));q.addColorStop(1,col(75,l,0));c.fillStyle=q;c.fillRect(0,0,W,H);
+  });
+  c.strokeStyle=col(95,dark?65:50);c.lineWidth=11;c.lineCap='round';
+  [[105,330,.8],[620,960,-.6]].forEach(([x,y,r],i)=>{y+=Math.sin(t*2+i)*14;c.beginPath();c.moveTo(x,y);c.lineTo(x+Math.cos(r)*48,y-Math.sin(r)*48);c.stroke()});
+}
+function item(c,x,y,sc,al,blur,fn,rot=0){
+  if(al<=.01||sc<=.01)return;
+  c.save();c.globalAlpha*=clamp(al);c.translate(x,y);c.rotate(rot);c.scale(sc,sc);
+  if(blur>.6)c.filter=`blur(${blur}px)`;fn(c);c.restore();
+}
+function label(c,text,x,y,size,color){c.font=font(size);c.fillStyle=color;c.textAlign='center';c.textBaseline='middle';c.fillText(text,x,y)}
+function tokens(line){
+  const out=[];let acc=false;
+  line.split(/\s+/).forEach(w=>{if(w.includes('['))acc=true;const word=w.replace(/[\[\]]/g,'');if(word)out.push({word,acc});if(w.includes(']'))acc=false});
+  return out;
+}
+function words(c,line,y,size,u,d,dark,stair=false){
+  c.font=font(size);
+  const gap=size*.28,rows=[[]];let rw=0;
+  tokens(line).forEach(k=>{k.w=c.measureText(k.word).width;if(rw+k.w>620&&rows.at(-1).length){rows.push([]);rw=0}rows.at(-1).push(k);rw+=k.w+gap});
+  let n=0;
+  rows.forEach((r,j)=>{
+    const tw=r.reduce((s,k)=>s+k.w+gap,-gap),fit=Math.min(1,640/tw);
+    let x=W/2-tw*fit/2+(stair?(j-(rows.length-1)/2)*45:0);const yy=y+(j-(rows.length-1)/2)*size*1.3;
+    r.forEach(k=>{
+      const p=eo((u-.1-n*.14)/.4),o=clamp((u-(d-.45)-n*.02)/.3)**2;
+      item(c,x+k.w*fit/2+(1-p)*140-o*850,yy,fit,p*1.6,(1-p)*7+o*15,c=>{
+        if(k.acc){c.fillStyle=col(90,62);c.beginPath();c.roundRect(-k.w/2-14,-size*.66,k.w+28,size*1.3,14);c.fill()}
+        label(c,k.word,0,0,size,k.acc?col(90,10):dark?'#fff':col(70,11));
+      });
+      x+=(k.w+gap)*fit;n++;
+    });
+  });
+}
+function pill(c,text,fill,ink,size=44){
+  c.font=font(size);const w=c.measureText(text).width+size*1.6,f=Math.min(1,620/w);c.scale(f,f);
+  c.shadowColor='#0006';c.shadowBlur=30;c.shadowOffsetY=16;c.fillStyle=fill;
+  c.beginPath();c.roundRect(-w/2,-size,w,size*2,size);c.fill();c.shadowColor='transparent';label(c,text,0,2,size,ink);
+}
+function image(c,img,max){const k=max/Math.max(img.width,img.height);c.shadowColor='#0008';c.shadowBlur=45;c.shadowOffsetY=30;c.drawImage(img,-img.width*k/2,-img.height*k/2,img.width*k,img.height*k)}
+function mark(c,size){
+  if(logo)return image(c,logo,size);
+  c.fillStyle=col(88,52);c.shadowColor='#0007';c.shadowBlur=40;c.shadowOffsetY=20;c.beginPath();c.roundRect(-size/2,-size/2,size,size,size*.24);c.fill();
+  c.shadowColor='transparent';label(c,($('brand').value.trim()[0]||'?').toUpperCase(),0,size*.04,size*.6,'#fff');
+}
+function cursor(c,x,y,press){item(c,x,y,1-press*.2,1,0,c=>{c.beginPath();[[0,0],[68,54],[38,58],[54,90],[38,98],[23,65],[0,86]].forEach(p=>c.lineTo(...p));c.closePath();c.fillStyle='#08140c';c.strokeStyle='#fff';c.lineWidth=5;c.fill();c.stroke()})}
+
+const T={
+  words(c,s,u){words(c,s.line,640,86,u,s.d,true,true)},
+  run(c,s,u){
+    c.font=font(84);let x=0;
+    const list=tokens(s.line).map((k,i)=>{k.w=c.measureText(k.word).width;k.x=x;x+=k.w+34;k.t=.1+i*Math.min(.32,(s.d-1)/12);return k});
+    let cam=list[0].w/2;list.forEach(k=>{const p=sm((u-k.t)/.42);cam+=(k.x+k.w/2-cam)*p});
+    cam+=clamp((u-s.d+.4)/.4)**2*1100;
+    list.forEach(k=>{const p=eo((u-k.t)/.38);item(c,k.x+k.w/2-cam+W/2+(1-p)*130,640,1,p*1.6,(1-p)*7,c=>{
+      if(k.acc){c.fillStyle=col(90,62);c.fillRect(-k.w/2-14,-62,(k.w+28)*eo((u-k.t-.15)/.35),124)}
+      label(c,k.word,0,0,84,col(70,11));
+    })});
+  },
+  swap(c,s,u){
+    words(c,s.head,450,80,u,s.d,true);
+    const step=(s.d-.7)/s.list.length,i=Math.max(0,Math.min(s.list.length-1,Math.floor((u-.45)/step))),v=u-.45-i*step;
+    const word=s.list[i].slice(0,Math.max(0,Math.floor(v*24))),o=clamp((u-s.d+.4)/.3)**2;
+    item(c,W/2-o*850,690,back((u-.2)/.45),1,o*14,c=>{c.fillStyle=col(90,62);c.beginPath();c.roundRect(-290,-80,580,160,18);c.fill();label(c,word+(Math.floor(u*3)%2?'|':' '),0,4,66,col(90,10))});
+  },
+  cards(c,s,u){
+    words(c,s.head,250,76,u,s.d,true);
+    const n=s.list.length,gap=Math.min(170,640/n);
+    s.list.forEach((text,i)=>{const p=eo((u-.35-i*.18)/.55),o=clamp((u-s.d+.45-i*.04)/.3)**2,dir=i%2?-1:1;
+      item(c,W/2+dir*(1-p)*750-o*850+Math.sin(u*2+i)*8,680+(i-(n-1)/2)*gap,1,p*2,(1-p)*12+o*14,c=>pill(c,text,'#f4fff0',col(70,11)),dir*.07)});
+  },
+  reveal(c,s,u){
+    const o=clamp((u-s.d+.4)/.4)**2;
+    c.strokeStyle=col(95,65,1-clamp(u/.6));c.lineWidth=13;
+    for(let i=0;i<16;i++){const a=i*Math.PI/8,r=60+eo(u/.6)*340;c.beginPath();c.moveTo(360+Math.cos(a)*r,500+Math.sin(a)*r);c.lineTo(360+Math.cos(a)*(r+55),500+Math.sin(a)*(r+55));c.stroke()}
+    const spin=Math.cos((1-eo(u/1.1))*Math.PI*2);
+    item(c,360,500+Math.sin(u*2)*9,back(u/.7)*(1+o*2),1-o*.6,o*16,c=>{c.scale(Math.max(.08,Math.abs(spin)),1);mark(c,360)});
+    words(c,s.line,900,82,u-.6,s.d-.6,true);
+  },
+  button(c,s,u){
+    words(c,s.line,290,78,u,s.d,true);
+    const click=Math.min(1.5,s.d*.55),on=u>click,press=Math.sin(clamp((u-click+.12)/.28)*Math.PI);
+    for(let i=0;i<3;i++){const p=(u*.8+i/3)%1;c.fillStyle=col(90,60,(1-p)*(on?.35:.12));c.beginPath();c.arc(360,780,150+p*130,0,7);c.fill()}
+    item(c,360,780,back(u/.6)*(1-press*.12),1,0,c=>{c.fillStyle=on?col(88,55):col(60,22);c.beginPath();c.arc(0,0,150,0,7);c.fill();c.strokeStyle='#fff';c.lineWidth=18;c.lineCap='round';c.beginPath();c.arc(0,8,62,-1,4.14);c.moveTo(0,-78);c.lineTo(0,-5);c.stroke()});
+    const p=sm((u-.4)/(click-.45));cursor(c,690-280*p,1230-410*p,press);
+  },
+  object(c,s,u){
+    const p=eo(u/.8),o=clamp((u-s.d+.4)/.35)**2;
+    item(c,360-o*800,760+(1-p)*800+Math.sin(u*2)*12,(1+(1-p)*.8)*(1+u*.025),1,(1-p)*12+o*14,c=>image(c,s.pic,700),(1-p)*-.35+Math.sin(u*1.4)*.025);
+    words(c,s.line,210,70,u,s.d,false);
+  },
+  cta(c,s,u){
+    item(c,360,340+Math.sin(u*2)*8,back(u/.6),1,0,c=>mark(c,300));
+    words(c,$('brand').value,610,100,u-.15,99,false);
+    words(c,s.line,745,54,u-.45,99,false);
+    item(c,360,910,back((u-.9)/.5)*(1+.03*Math.sin(Math.max(0,u-1.5)*6)),1,0,c=>pill(c,$('contact').value,col(70,13),col(95,68),56));
+    if(u>1.2){const p=sm((u-1.2)/.8);cursor(c,740-230*p,1220-285*p,Math.sin(clamp((u-2)/.3)*Math.PI))}
+  }
+};
+const animationGroups={
+ 'Текст':['run','words','swap'], 'Элементы':['cards','button','object'], 'Бренд и финал':['reveal','cta']
+};
+let selectedAnimation='run',previewFrame=0,previewStart=0;
+function previewAnimation(type){
+ cancelAnimationFrame(previewFrame);selectedAnimation=type;previewStart=performance.now();
+ $('previewTitle').textContent=animationNames[type];$('previewDescription').textContent='Пример зациклен. Выберите строку сценария и примените анимацию.';
+ document.querySelectorAll('#animationGrid button').forEach(button=>button.classList.toggle('active',button.dataset.type===type));
+ const samplePic=document.createElement('canvas');samplePic.width=400;samplePic.height=400;const context=samplePic.getContext('2d');context.fillStyle=col(85,55);context.beginPath();context.roundRect(15,15,370,370,80);context.fill();context.fillStyle='#fff';context.font='bold 160px sans-serif';context.textAlign='center';context.fillText('✦',200,260);
+ const sample={type,line:'Создавайте [яркие] видео',head:'Это просто',list:['быстро','ярко','красиво'],pic:pics[0]||samplePic,a:0,d:4,dark:!['run','cta','object'].includes(type)};
+ function frame(now){if($('libraryPage').hidden)return;paint($('previewCanvas'),sample,((now-previewStart)/1000)%4);previewFrame=requestAnimationFrame(frame)}
+ previewFrame=requestAnimationFrame(frame);
+}
+function showCategory(category){
+ $('categories').querySelectorAll('button').forEach(button=>button.classList.toggle('active',button.dataset.category===category));
+ const grid=$('animationGrid');grid.replaceChildren();animationGroups[category].forEach(type=>{const button=document.createElement('button');button.type='button';button.dataset.type=type;button.textContent=animationNames[type]+'  ▶';button.onclick=()=>previewAnimation(type);grid.append(button)});previewAnimation(animationGroups[category][0]);
+}
+Object.keys(animationGroups).forEach(category=>{const button=document.createElement('button');button.type='button';button.dataset.category=category;button.textContent=category;button.onclick=()=>showCategory(category);$('categories').append(button)});
+$('libraryTab').onclick=()=>{stop();$('editor').hidden=true;$('libraryPage').hidden=false;$('libraryTab').setAttribute('aria-current','page');$('editorTab').removeAttribute('aria-current');showCategory('Текст')};
+$('editorTab').onclick=()=>{cancelAnimationFrame(previewFrame);$('libraryPage').hidden=true;$('editor').hidden=false;$('editorTab').setAttribute('aria-current','page');$('libraryTab').removeAttribute('aria-current');draw(+$('seek').value/1000*dur)};
+$('applyAnimation').onclick=()=>{const i=Number($('sceneChoice').value);if(!scenes[i])return;if(selectedAnimation==='object'&&!pics.length){$('applyStatus').textContent='Сначала загрузите изображение в редакторе.';return}choices[i]=selectedAnimation;direct();$('sceneChoice').value=String(i);$('applyStatus').textContent=`«${animationNames[selectedAnimation]}» применена к сцене ${i+1}.`};
+$('resetAnimation').onclick=()=>{const i=Number($('sceneChoice').value);if(!scenes[i])return;choices[i]='auto';direct();$('sceneChoice').value=String(i);$('applyStatus').textContent=`Для сцены ${i+1} включён автоматический выбор.`};
+function paint(cv,s,u){
+  const c=cv.getContext('2d');c.save();bg(c,s.a+u,s.dark);
+  const z=1+Math.max(0,u)*.012;c.translate(360,640);c.scale(z,z);c.translate(-360,-640);
+  T[s.type](c,s,Math.max(0,u));c.restore();
+}
+function draw(t){
+  if(!scenes.length)return;
+  let i=scenes.findLastIndex(s=>t>=s.a);i=Math.max(0,i);
+  const D=.46;let j=scenes.findIndex((s,n)=>n&&Math.abs(t-s.a)<D/2);
+  g.clearRect(0,0,W,H);
+  if(j<0){paint(A,scenes[i],t-scenes[i].a);g.drawImage(A,0,0);return}
+  const p=scenes[j-1],n=scenes[j],k=(t-n.a)/D+.5,e=sm(k),blur=Math.sin(k*Math.PI);
+  paint(A,p,t-p.a);paint(B,n,t-n.a);
+  if(n.move==='left'||n.move==='up'){
+    const x=n.move==='left';
+    for(let m=0;m<5;m++){const off=e+(m-2)*blur*.018;g.globalAlpha=1/(m+1);
+      g.drawImage(A,x?-off*W:0,x?0:-off*H);g.drawImage(B,x?(1-off)*W:0,x?0:(1-off)*H)}
+    g.globalAlpha=1;
+  }else if(n.move==='zoom'){
+    const first=k<.5,z=first?1+(k*2)**2*1.5:1.5-.5*eo(k*2-1);
+    g.save();g.filter=`blur(${blur*14}px)`;g.translate(360,640);g.scale(z,z);g.drawImage(first?A:B,-360,-640);g.restore();
+  }else{
+    const r=k*k*1200;g.drawImage(A,0,0);
+    g.fillStyle=col(95,60);g.beginPath();g.arc(360,780,r+45,0,7);g.fill();
+    g.save();g.beginPath();g.arc(360,780,r,0,7);g.clip();g.drawImage(B,0,0);g.restore();
+  }
+}
+
+/* звук: мягкие аккорды, пульс и свист на переходах */
+function sound(ac,out){
+  const t0=ac.currentTime+.05,nodes=[];
+  const tone=(at,f,len,v,end=f)=>{const o=ac.createOscillator(),a=ac.createGain();o.frequency.setValueAtTime(f,t0+at);o.frequency.exponentialRampToValueAtTime(end,t0+at+len);
+    a.gain.setValueAtTime(.0001,t0+at);a.gain.exponentialRampToValueAtTime(v,t0+at+.02);a.gain.exponentialRampToValueAtTime(.0001,t0+at+len);o.connect(a).connect(out);o.start(t0+at);o.stop(t0+at+len);nodes.push(o)};
+  const chords=[[220,262,330],[175,220,262],[262,330,392],[196,247,294]];
+  for(let b=0;b<dur*2;b++){const ch=chords[(b>>2)%4],t=b/2;if(b%4===0)ch.forEach(f=>tone(t,f,1.9,.035));tone(t,ch[b%3]*2,.25,.03);if(t>2)tone(t,120,.18,.2,45)}
+  scenes.slice(1).forEach(s=>tone(s.a-.25,200,.45,.07,1600));
+  return()=>nodes.forEach(o=>{try{o.stop()}catch{}});
+}
+
+/* плеер и запись */
+let raf=0,stopSound=null,rec=null,ac=null;
+function stop(){cancelAnimationFrame(raf);raf=0;stopSound?.();stopSound=null;voiceNodes.forEach(n=>{try{n.stop()}catch{}});voiceNodes=[];if(rec?.state==='recording')rec.stop();$('play').textContent='Смотреть'}
+async function run(record){
+  stop();direct();if(!scenes.length){$('msg').textContent='Введите хотя бы одну строку сценария.';return}await document.fonts.load(font(80));
+  ac??=new AudioContext();await ac.resume();
+  const bus=ac.createGain();bus.connect(ac.destination);
+  if(record){
+    const dest=ac.createMediaStreamDestination();bus.connect(dest);
+    const stream=$('cv').captureStream(30);stream.addTrack(dest.stream.getAudioTracks()[0]);
+    const type=['video/mp4;codecs=avc1,mp4a.40.2','video/webm;codecs=vp9,opus','video/webm'].find(t=>MediaRecorder.isTypeSupported(t));
+    const chunks=[],r=rec=new MediaRecorder(stream,{mimeType:type,videoBitsPerSecond:8e6});
+    r.ondataavailable=e=>chunks.push(e.data);
+    r.onstop=()=>{$('rec').disabled=false;if(!r.done){$('msg').textContent='Запись остановлена, файл не сохранён.';return}
+      const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(chunks,{type}));a.download='video.'+(type.includes('mp4')?'mp4':'webm');a.click();$('msg').textContent='Видео сохранено.'};
+    draw(0);r.start();$('rec').disabled=true;$('msg').textContent='Идёт запись. Не переключайте вкладку.';
+  }
+  stopSound=sound(ac,bus);
+  if(voices.length===scenes.length&&voiceScript===$('script').value){voices.forEach((buffer,i)=>{const source=ac.createBufferSource();source.buffer=buffer;source.connect(bus);source.start(ac.currentTime+.05+scenes[i].a);voiceNodes.push(source)})}
+  $('play').textContent='Стоп';
+  const t0=performance.now();
+  (function tick(){const t=(performance.now()-t0)/1000;draw(Math.min(t,dur-.001));$('seek').value=t/dur*1000;
+    if(t<dur)raf=requestAnimationFrame(tick);else{if(record)rec.done=true;stop()}})();
+}
+$('play').onclick=()=>raf?stop():run(false);
+$('rec').onclick=()=>run(true).catch(e=>{$('rec').disabled=false;$('msg').textContent='Не удалось записать: '+e.message+'. Откройте файл в свежем Chrome.'});
+$('seek').oninput=()=>{stop();draw(+$('seek').value/1000*(dur-.001))};
+['script','brand','contact','sec','pal'].forEach(id=>$(id).oninput=()=>{stop();if(id==='script'){voices=[];voiceScript='';$('voiceStatus').textContent='Сценарий изменён — создайте озвучку заново';}direct()});
+
+const load=f=>new Promise((ok,no)=>{const i=new Image();i.onload=()=>ok(i);i.onerror=no;i.src=URL.createObjectURL(f)});
+$('logo').onchange=async e=>{if(e.target.files[0])logo=await load(e.target.files[0]);stop();direct()};
+$('pics').onchange=async e=>{pics=await Promise.all([...e.target.files].map(load));stop();direct()};
+
+$('voice').onclick=async()=>{
+ const url=$('worker').value.trim().replace(/\/+$/,''),script=$('script').value,lines=script.split('\n').map(x=>x.trim()).filter(Boolean).slice(0,16);
+ if(!url||!lines.length){$('msg').textContent='Укажите адрес воркера и введите сценарий.';return}
+ $('voice').disabled=true;stop();voices=[];voiceScript='';
+ try{
+  ac??=new AudioContext();const result=[];
+  for(let i=0;i<lines.length;i++){
+   $('voiceStatus').textContent=`Озвучка сцены ${i+1} из ${lines.length}…`;
+   const response=await fetch(url+'/tts',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({text:lines[i].replace(/[\[\]]/g,''),voice:$('voiceName').value})});
+   const data=await response.json();if(!response.ok)throw Error(data.error||'HTTP '+response.status);
+   const raw=atob(data.audio),buffer=ac.createBuffer(1,Math.floor(raw.length/2),data.sampleRate||24000),channel=buffer.getChannelData(0);
+   for(let j=0;j<channel.length;j++){let v=raw.charCodeAt(j*2)|(raw.charCodeAt(j*2+1)<<8);if(v>=32768)v-=65536;channel[j]=v/32768}result.push(buffer);
+  }
+  if($('script').value!==script)throw Error('Сценарий изменился во время генерации. Запустите озвучку заново.');
+  voices=result;voiceScript=script;direct();$('voiceStatus').textContent=`Озвучка готова: ${dur.toFixed(1)} сек. Сцены подстроены под голос.`;
+ }catch(e){$('voiceStatus').textContent='Не удалось создать озвучку: '+e.message}
+ finally{$('voice').disabled=false}
+};
+$('ai').onclick=async()=>{
+  const url=$('worker').value.trim().replace(/\/+$/,''),prompt=$('topic').value.trim();
+  if(!url||!prompt){$('msg').textContent='Укажите адрес воркера и тему ролика.';return}
+  $('ai').disabled=true;$('msg').textContent='Пишу сценарий…';
+  try{
+    const r=await fetch(url+'/script',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({prompt,seconds:+$('sec').value})});
+    const d=await r.json();if(!r.ok)throw Error(d.error||'HTTP '+r.status);
+    voices=[];voiceScript='';$('voiceStatus').textContent='Создайте озвучку для нового сценария';choices=[];
+    $('script').value=d.segments.map(x=>x.text.replace(/\n/g,' ')).join('\n');stop();direct();$('msg').textContent='Сценарий готов. Проверьте факты перед записью.';
+  }catch(e){$('msg').textContent='Сценарий не получен: '+e.message}
+  $('ai').disabled=false;
+};
+direct();document.fonts.load(font(80)).then(()=>draw(0));
+</script></body></html>

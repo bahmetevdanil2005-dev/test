@@ -33,8 +33,8 @@ canvas{width:100%;max-height:82vh;object-fit:contain;border-radius:14px;backgrou
 </section>
 <section>
 <canvas id="cv" width="720" height="1280"></canvas>
-<input id="seek" type="range" min="0" max="1000" value="0" aria-label="Время">
-<div class="row"><button id="play">Смотреть</button><button id="rec" class="main">Скачать видео</button></div>
+<input id="seek" type="range" min="0" max="1000" value="0" aria-label="Позиция видео"><div id="timeDisplay" aria-live="off">0:00 / 0:30</div>
+<div class="row"><button id="play">Воспроизвести</button><button id="rec" class="main">Скачать видео</button></div>
 <p id="msg"></p>
 </section>
 </main>
@@ -52,7 +52,9 @@ const font=s=>`900 ${s}px Montserrat,system-ui,sans-serif`;
 
 /* Подбор сохраняется между просмотром и экспортом. */
 function pickDifferent(pool,previous){const options=pool.length>1?pool.filter(x=>x!==previous):pool;return options[Math.floor(Math.random()*options.length)]}
-const textModes=['run','subFocus','subArcRight','subOne','subArcDown','subSplit','subArcLeft','subBall','subPoster','subArcCircle','subStack','subVertical','subPhrase'];
+const textModes=['subOne','subPhrase','run','subFocus','subPoster','subSplit'];
+const isThread=id=>typeof id==='string'&&id.startsWith('subArc');
+function threadFits(plain,list){return list.length>=2||/факт(?:ы|ов|ам)?|перечисл|нескольк|причин[ыа]|пункт(?:ы|ов)?|этап(?:ы|ов)?|следующ(?:ие|их)|включает|состоят|например/i.test(plain)}
 function visualCatalog(){
  const group=ids=>ids.filter(id=>T[id]&&(id!=='object'||pics.length)&&(id!=='cta'||$('contact').value.trim())&&(id!=='reveal'||$('brand').value.trim())).map(id=>({id,name:animationNames[id]||id}));
  return {subtitles:group(animationGroups['Субтитры']),accents:group(animationGroups['Акцент текста']),infographics:group(animationGroups['Инфографика']),brand:group(animationGroups['Бренд']),backgrounds:BG.map((b,i)=>({id:'bg'+i,name:GROUPS[Math.floor(i/8)][0]+' — '+b[0]})),transitions:animationGroups['Переходы'].map(id=>({id,name:animationNames[id]}))};
@@ -84,9 +86,9 @@ function direct(){
   const recommendation=hasPlan?directedPlan[i]:null,items=validItems(recommendation?.items,plain),list=items.length?items:parsed;
   if(!autoScenes[i])autoScenes[i]={};const auto=autoScenes[i],prev=autoScenes[i-1];
   const wanted=recommendation?.visual,known=wanted&&T[wanted]&&Object.values(animationGroups).some(group=>group.includes(wanted));
-  const permitted=known&&infographicAllowed(wanted,plain,list)&&(wanted!=='object'||pics.length)&&(wanted!=='reveal'||$('brand').value.trim())&&(wanted!=='cta'||$('contact').value.trim());
+  const permitted=known&&(!isThread(wanted)||threadFits(plain,parsed))&&infographicAllowed(wanted,plain,list)&&(wanted!=='object'||pics.length)&&(wanted!=='reveal'||$('brand').value.trim())&&(wanted!=='cta'||$('contact').value.trim());
   if(permitted)auto.type=wanted;
-  else if(!auto.type||!T[auto.type]||!infographicAllowed(auto.type,plain,list))auto.type=fallbackVisual(plain,list,i,prev);
+  else if(!auto.type||!T[auto.type]||(isThread(auto.type)&&!threadFits(plain,parsed))||!infographicAllowed(auto.type,plain,list))auto.type=fallbackVisual(plain,list,i,prev);
   const bi=Number((recommendation?.background||'').replace(/^bg/,''));if(/^bg\d+$/.test(recommendation?.background||'')&&BG[bi])auto.bg=bi;
   if(auto.bg===undefined)auto.bg=pickDifferent(BG.map((_,n)=>n),prev?.bg);
   const tr=(recommendation?.transition||'').replace(/^tr/,'');if(['left','up','zoom','iris'].includes(tr))auto.move=tr;
@@ -221,40 +223,38 @@ const T={
 function captionParts(line){const list=tokens(line),parts=[];for(let i=0;i<list.length;i+=2)parts.push(list.slice(i,i+2).map(k=>k.acc?'['+k.word+']':k.word).join(' '));return parts}
 function shortLabel(text){const words=String(text||'').trim().split(/\s+/).filter(Boolean);if(words.length<=2)return words.join(' ');const n=words.findIndex(w=>/\d/.test(w));return n>0?words.slice(n-1,n+1).join(' '):n===0?words.slice(0,2).join(' '):words.slice(0,2).join(' ')}
 function renderSceneText(c,s,u){
- const parts=captionParts(s.line);if(!parts.length)return;const type=s.type,isText=animationGroups['Субтитры'].includes(type)||animationGroups['Акцент текста'].includes(type);
- if(isText){const span=s.d/parts.length,index=Math.min(parts.length-1,Math.max(0,Math.floor(u/span))),local=Math.max(0,u-index*span),virtual=2.4;
-  T[type](c,{...s,line:parts[index],d:virtual},Math.min(virtual-.001,local/Math.max(.001,span)*virtual));return}
+ const parts=captionParts(s.line.toLocaleUpperCase('ru-RU'));if(!parts.length)return;const type=s.type,isText=animationGroups['Субтитры'].includes(type)||animationGroups['Акцент текста'].includes(type);
+ if(isText){
+  if(isThread(type)&&s.d>=3){T[type](c,{...s,line:s.line.toLocaleUpperCase('ru-RU')},u);return}
+  const units=type==='subOne'||type==='subFocus'?parts.flatMap(part=>part.split(/\s+/)):parts,span=s.d/units.length,index=Math.min(units.length-1,Math.max(0,Math.floor(u/span))),local=Math.max(0,u-index*span),phase=local/Math.max(.001,span),fade=sm(phase/.2)*sm((1-phase)/.2),text=units[index].replace(/[\[\]]/g,''),size=86;
+  c.save();c.font=font(size);const width=c.measureText(text).width,fit=Math.min(1,600/Math.max(1,width)),x=type==='subPoster'?70+Math.min(width*fit,600)/2:360,slide=type==='run'?(1-sm(phase/.3))*20:0;
+  item(c,x+slide,640+(1-fade)*8,fit,fade,0,ctx=>label(ctx,text,0,0,size,s.dark?'#fff':'#111'));c.restore();return}
+
  // Инфографика и бренд сначала показываются с короткими подписями, затем идёт текст сценария.
  const visualDuration=Math.min(s.d*.45,Math.max(.55,s.d*.32));
  if(u<visualDuration){const hasNumber=(s.line.match(/\S*\d\S*/)||[])[0],summary=hasNumber?shortLabel(s.line.slice(Math.max(0,s.line.indexOf(hasNumber)-30))):shortLabel(s.line),short={...s,line:summary,head:shortLabel(s.head),list:s.list.map(shortLabel),d:Math.max(2.2,visualDuration)};T[type](c,short,Math.max(0,u)/Math.max(.001,visualDuration)*short.d);return}
  const remaining=Math.max(.001,s.d-visualDuration),span=remaining/parts.length,index=Math.min(parts.length-1,Math.max(0,Math.floor((u-visualDuration)/span))),local=Math.max(0,u-visualDuration-index*span),virtual=1.6;
- T.subPhrase(c,{...s,line:parts[index],d:virtual},Math.min(virtual-.001,local/Math.max(.001,span)*virtual));
+ const phase=local/Math.max(.001,span),fade=sm(phase/.2)*sm((1-phase)/.2),text=parts[index].replace(/[\[\]]/g,'');c.font=font(86);const fit=Math.min(1,600/Math.max(1,c.measureText(text).width));item(c,360,640+(1-fade)*8,fit,fade,0,ctx=>label(ctx,text,0,0,86,s.dark?'#fff':'#111'));
 }
 function paint(cv,s,u){
   const c=cv.getContext('2d');c.save();if(s.white)fill(c,'#fff');else if(s.background!==undefined)BG[s.background][2](c,s.a+u);else bg(c,s.a+u,s.dark);
   const z=1+Math.max(0,u)*.012;c.translate(360,640);c.scale(z,z);c.translate(-360,-640);
-  if(s.preview)T[s.type](c,s,Math.max(0,u));else renderSceneText(c,s,Math.max(0,u));c.restore();
+  if(s.preview){const sample=animationGroups['Субтитры'].includes(s.type)?{...s,line:s.line.toLocaleUpperCase('ru-RU')}:s;T[s.type](c,sample,Math.max(0,u));}else renderSceneText(c,s,Math.max(0,u));c.restore();
 }
 function draw(t){
   if(!scenes.length)return;
   let i=scenes.findLastIndex(s=>t>=s.a);i=Math.max(0,i);
-  const D=.46;let j=scenes.findIndex((s,n)=>n&&Math.abs(t-s.a)<D/2);
+  const D=.6;let j=scenes.findIndex((s,n)=>n&&Math.abs(t-s.a)<D/2);
   g.clearRect(0,0,W,H);
   if(j<0){paint(A,scenes[i],t-scenes[i].a);g.drawImage(A,0,0);return}
-  const p=scenes[j-1],n=scenes[j],k=(t-n.a)/D+.5,e=sm(k),blur=Math.sin(k*Math.PI);
+  const p=scenes[j-1],n=scenes[j],k=clamp((t-n.a)/D+.5),e=sm(k);
   paint(A,p,t-p.a);paint(B,n,t-n.a);
   if(n.move==='left'||n.move==='up'){
-    const x=n.move==='left';
-    for(let m=0;m<5;m++){const off=e+(m-2)*blur*.018;g.globalAlpha=1/(m+1);
-      g.drawImage(A,x?-off*W:0,x?0:-off*H);g.drawImage(B,x?(1-off)*W:0,x?0:(1-off)*H)}
-    g.globalAlpha=1;
+    const x=n.move==='left';g.drawImage(A,x?-e*W:0,x?0:-e*H);g.drawImage(B,x?(1-e)*W:0,x?0:(1-e)*H);
   }else if(n.move==='zoom'){
-    const first=k<.5,z=first?1+(k*2)**2*1.5:1.5-.5*eo(k*2-1);
-    g.save();g.filter=`blur(${blur*14}px)`;g.translate(360,640);g.scale(z,z);g.drawImage(first?A:B,-360,-640);g.restore();
+    g.drawImage(A,0,0);g.save();g.globalAlpha=e;g.translate(360,640);const z=1.08-.08*e;g.scale(z,z);g.drawImage(B,-360,-640);g.restore();
   }else{
-    const r=k*k*1200;g.drawImage(A,0,0);
-    g.fillStyle=col(95,60);g.beginPath();g.arc(360,780,r+45,0,7);g.fill();
-    g.save();g.beginPath();g.arc(360,780,r,0,7);g.clip();g.drawImage(B,0,0);g.restore();
+    g.drawImage(A,0,0);g.save();g.beginPath();g.arc(360,780,e*1500,0,7);g.clip();g.drawImage(B,0,0);g.restore();
   }
 }
 
@@ -566,29 +566,31 @@ function setChoice(value){
   direct();$('applyStatus').textContent=value===null?'Сброшено.':`«${animationNames[selected]}» → сцена ${i+1}.`;
 }
 $('apply').onclick=()=>setChoice(true);$('reset').onclick=()=>setChoice(null);
-/* плеер и запись */
-let raf=0,rec=null;
-function stop(){cancelAnimationFrame(raf);raf=0;if(rec?.state==='recording')rec.stop();$('play').textContent='Смотреть'}
+/* Пауза и перемотка работают в том же таймлайне, что и запись. */
+let raf=0,rec=null,currentTime=0,playbackStart=0;
+function timeLabel(value){const seconds=Math.floor(Math.max(0,value));return Math.floor(seconds/60)+':'+String(seconds%60).padStart(2,'0')}
+function showPosition(value){currentTime=Math.max(0,Math.min(dur,value));$('seek').value=dur?currentTime/dur*1000:0;$('seek').setAttribute('aria-valuetext',timeLabel(currentTime)+' из '+timeLabel(dur));$('timeDisplay').textContent=timeLabel(currentTime)+' / '+timeLabel(dur);if(scenes.length)draw(Math.min(currentTime,Math.max(0,dur-.001)))}
+function stop(){if(raf){currentTime=Math.max(0,Math.min(dur,(performance.now()-playbackStart)/1000));cancelAnimationFrame(raf);raf=0;showPosition(currentTime)}if(rec?.state==='recording')rec.stop();$('play').textContent='Воспроизвести'}
 async function run(record){
   stop();direct();if(!scenes.length){$('msg').textContent='Введите сценарий: одна строка — одна сцена.';return}await document.fonts.load(font(80));
+  if(record||currentTime>=dur-.001)showPosition(0);
   if(record){
     const stream=$('cv').captureStream(30);
     const type=['video/mp4;codecs=avc1','video/webm;codecs=vp9','video/webm'].find(t=>MediaRecorder.isTypeSupported(t));
     const chunks=[],r=rec=new MediaRecorder(stream,{mimeType:type,videoBitsPerSecond:8e6});
     r.ondataavailable=e=>chunks.push(e.data);
-    r.onstop=()=>{$('rec').disabled=false;if(!r.done){$('msg').textContent='Запись остановлена, файл не сохранён.';return}
+    r.onstop=()=>{$('rec').disabled=false;$('seek').disabled=false;if(!r.done){$('msg').textContent='Запись остановлена, файл не сохранён.';return}
       const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(chunks,{type}));a.download='video.'+(type.includes('mp4')?'mp4':'webm');a.click();$('msg').textContent='Видео сохранено.'};
-    draw(0);r.start();$('rec').disabled=true;$('msg').textContent='Идёт запись. Не переключайте вкладку.';
+    draw(0);r.start();$('rec').disabled=true;$('seek').disabled=true;$('msg').textContent='Идёт запись. Не переключайте вкладку.';
   }
-  $('play').textContent='Стоп';
-  const t0=performance.now();
-  (function tick(){const t=(performance.now()-t0)/1000;draw(Math.min(t,dur-.001));$('seek').value=t/dur*1000;
-    if(t<dur)raf=requestAnimationFrame(tick);else{if(record)rec.done=true;stop()}})();
+  $('play').textContent='Пауза';playbackStart=performance.now()-currentTime*1000;
+  (function tick(){const t=(performance.now()-playbackStart)/1000;showPosition(t);
+    if(t<dur)raf=requestAnimationFrame(tick);else{raf=0;if(record)rec.done=true;stop()}})();
 }
 $('play').onclick=()=>raf?stop():run(false);
-$('rec').onclick=()=>run(true).catch(e=>{$('rec').disabled=false;$('msg').textContent='Не удалось записать: '+e.message+'. Откройте файл в свежем Chrome.'});
-$('seek').oninput=()=>{stop();draw(+$('seek').value/1000*(dur-.001))};
-['script','brand','contact','sec','pal'].forEach(id=>$(id).oninput=()=>{stop();if(id==='script'){directedPlan=[];directedScript='';autoScenes=[]}direct()});
+$('rec').onclick=()=>run(true).catch(e=>{$('rec').disabled=false;$('seek').disabled=false;$('msg').textContent='Не удалось записать: '+e.message+'. Откройте файл в свежем Chrome.'});
+$('seek').oninput=()=>{const t=+$('seek').value/1000*dur;showPosition(t);if(raf)playbackStart=performance.now()-t*1000};
+['script','brand','contact','sec','pal'].forEach(id=>$(id).oninput=()=>{stop();if(id==='script'){directedPlan=[];directedScript='';autoScenes=[];currentTime=0;$('seek').value=0}direct();showPosition(Math.min(currentTime,dur))});
 $('shuffle').onclick=()=>{stop();autoScenes=[];direct();$('msg').textContent=scenes.length?'Новый вариант собран. Выбранные вручную элементы сохранены.':'Введите сценарий для сборки видео.'};
 
 const load=f=>new Promise((ok,no)=>{const i=new Image();i.onload=()=>ok(i);i.onerror=no;i.src=URL.createObjectURL(f)});
@@ -603,10 +605,10 @@ $('ai').onclick=async()=>{
   try{
     const r=await fetch(url+'/script',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({prompt,seconds:+$('sec').value})});
     const d=await r.json();if(!r.ok)throw Error(d.error||'HTTP '+r.status);
-    choices=[];bgs=[];trs=[];autoScenes=[];directedPlan=[];directedScript='';$('script').value=d.segments.map(x=>x.text.replace(/\n/g,' ')).join('\n');stop();direct();$('msg').textContent='Сценарий готов. Подбираю оформление…';try{await requestDirection();$('msg').textContent='Сценарий и оформление готовы. Проверьте факты и план.'}catch(e){$('msg').textContent='Сценарий готов. Подбор по смыслу недоступен: '+e.message+'. Обновите воркер; пока используется локальный подбор.'}
+    choices=[];bgs=[];trs=[];autoScenes=[];directedPlan=[];directedScript='';currentTime=0;$('seek').value=0;$('script').value=d.segments.map(x=>x.text.replace(/\n/g,' ')).join('\n');stop();direct();$('msg').textContent='Сценарий готов. Подбираю оформление…';try{await requestDirection();$('msg').textContent='Сценарий и оформление готовы. Проверьте факты и план.'}catch(e){$('msg').textContent='Сценарий готов. Подбор по смыслу недоступен: '+e.message+'. Обновите воркер; пока используется локальный подбор.'}
   }catch(e){$('msg').textContent='Сценарий не получен: '+e.message}
   $('ai').disabled=false;
 };
-direct();document.fonts.load(font(80)).then(()=>draw(0));
+direct();showPosition(0);document.fonts.load(font(80)).then(()=>draw(0));
 </script></body></html>
 

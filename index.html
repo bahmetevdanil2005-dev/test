@@ -487,6 +487,49 @@ T.stackCards=(c,s,u)=>{const d=data(s,4),out=clamp((u-s.d+.4)/.35)**2,step=Math.
     dot(c,-215,0,34,col(80,18));txt(c,i+1,-215,3,34,'#fff');txt(c,k.t+(k.raw?' '+k.raw:''),45,3,46,col(90,8),400);c.restore()});
   c.restore()};
 })();
+// Двадцать дополнительных субтитров: крупная типографика, камера и мягкая кинетика.
+const extraSubtitles={
+ stCamRight:'Камера: слово справа',stCamLeft:'Камера: слово слева',stCamDown:'Камера: слово снизу',stCamUp:'Камера: слово сверху',
+ stPairRise:'Пара поднимается',stPairFall:'Пара опускается',stPairMeet:'Слова навстречу',stPairTogether:'Слова следом',
+ stPairLeft:'Композиция слева',stPairRight:'Композиция справа',stPairTop:'Верхняя композиция',stPairBottom:'Нижняя композиция',
+ stRevealLeft:'Раскрытие слева',stRevealRight:'Раскрытие справа',stRevealCenter:'Раскрытие из центра',stRevealUp:'Раскрытие снизу',
+ stLettersForward:'Буквы по очереди',stLettersReverse:'Буквы в обратном порядке',stRelay:'Эстафета слов',stCameraCloser:'Мягкий наезд'
+};
+function extraSubtitle(c,s,u,mode){
+ const words=s.line.replace(/[\[\]]/g,'').trim().split(/\s+/).filter(Boolean);if(!words.length)return;
+ const size=100,ink=s.dark?'#fff':'#111';c.font=font(size);
+ if(mode.startsWith('stCam')){
+  const vertical=mode==='stCamDown'||mode==='stCamUp',direction=mode==='stCamLeft'||mode==='stCamUp'?-1:1,step=vertical?620:850;
+  const time=Math.max(.4,(s.d-.8)/Math.max(1,words.length-1)),at=Math.max(0,Math.min(words.length-1,(u-.18)/time)),current=Math.floor(at),progress=sm((at-current-.15)/.65),camera=current+progress;
+  c.save();c.translate(W/2-(vertical?0:camera*step*direction),H/2-(vertical?camera*step*direction:0));
+  words.forEach((word,i)=>{const appear=i<=current?1:i===current+1?sm((progress-.3)/.55):0;if(!appear)return;const width=c.measureText(word).width,fit=Math.min(1,570/Math.max(1,width));item(c,vertical?0:i*step*direction,vertical?i*step*direction:0,fit,appear,0,ctx=>label(ctx,word,0,0,size,ink))});c.restore();return;
+ }
+ const pairs=[];for(let i=0;i<words.length;i+=2)pairs.push(words.slice(i,i+2));const span=s.d/pairs.length,index=Math.min(pairs.length-1,Math.floor(Math.max(0,u)/Math.max(.001,span))),local=Math.max(0,u-index*span),pair=pairs[index],exit=1-clamp((local-span+.3)/.3);
+ let cameraScale=1,cameraX=0,cameraY=0;if(mode==='stCameraCloser')cameraScale=1.12-.12*eo(local/.85);
+ c.save();c.translate(360+cameraX,640+cameraY);c.scale(cameraScale,cameraScale);c.translate(-360,-640);
+ pair.forEach((word,i)=>{
+  const progress=eo((local-.06-i*.22)/.65),q=1-progress,width=c.measureText(word).width,fit=Math.min(1,550/Math.max(1,width));let x=360,y=pair.length===1?640:560+i*160,dx=0,dy=0,alpha=progress*exit;
+  if(mode==='stPairLeft')x=70+Math.min(width*fit,550)/2;
+  if(mode==='stPairRight')x=650-Math.min(width*fit,550)/2;
+  if(mode==='stPairTop')y=pair.length===1?430:350+i*160;
+  if(mode==='stPairBottom')y=pair.length===1?850:770+i*160;
+  if(mode==='stPairRise')dy=q*130;
+  if(mode==='stPairFall')dy=-q*130;
+  if(mode==='stPairMeet')dx=q*(i%2?190:-190);
+  if(mode==='stPairTogether'||mode==='stPairLeft')dx=-q*150;
+  if(mode==='stPairRight')dx=q*150;
+  if(mode==='stPairTop')dy=-q*100;
+  if(mode==='stPairBottom')dy=q*100;
+  if(mode==='stRelay'){const lead=eo((local-i*.48)/.7);dx=(1-lead)*130;alpha=lead*exit}
+  item(c,x+dx,y+dy,fit,alpha,0,ctx=>{
+   if(mode.startsWith('stReveal')){ctx.beginPath();if(mode==='stRevealLeft')ctx.rect(-width/2-5,-size,(width+10)*progress,size*2);else if(mode==='stRevealRight')ctx.rect(width/2-(width+10)*progress,-size,(width+10)*progress,size*2);else if(mode==='stRevealCenter')ctx.rect(-width*progress/2-5,-size,width*progress+10,size*2);else ctx.rect(-width/2-5,size*.7-size*1.6*progress,width+10,size*1.6*progress);ctx.clip()}
+   if(mode==='stLettersForward'||mode==='stLettersReverse'){
+    const letters=[...word],visible=Math.ceil(letters.length*progress);ctx.font=font(size);ctx.textAlign='left';ctx.textBaseline='middle';ctx.fillStyle=ink;let left=-width/2;letters.forEach((ch,j)=>{if((mode==='stLettersForward'?j:letters.length-1-j)<visible)ctx.fillText(ch,left,0);left+=ctx.measureText(ch).width});
+   }else label(ctx,word,0,0,size,ink);
+  });
+ });c.restore();
+}
+Object.entries(extraSubtitles).forEach(([id,name])=>{animationNames[id]=name;T[id]=(c,s,u)=>extraSubtitle(c,s,u,id);animationGroups['Субтитры'].push(id)});
 let selected='run',pvRaf=0,pvStart=0;
 const kind=id=>/^bg\d/.test(id)?'bg':id.startsWith('tr')?'tr':'type';
 function preview(id){

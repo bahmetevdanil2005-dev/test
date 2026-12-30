@@ -29,7 +29,7 @@ canvas{width:100%;max-height:82vh;object-fit:contain;border-radius:14px;backgrou
 <label for="worker">Адрес вашего воркера и тема, если сценарий пишет Gemini</label>
 <input id="worker" value="https://video-radar-api.bahmetevdanil2005.workers.dev"><input id="topic" placeholder="Тема ролика" aria-label="Тема ролика">
 <button id="ai">Написать сценарий</button><button id="directAI">Подобрать оформление по смыслу</button><button id="shuffle">Собрать новый вариант</button>
-<div class="row"><button id="voice">Создать озвучку</button><select id="voiceName" aria-label="Голос"><option>Kore</option><option>Charon</option><option>Aoede</option><option>Fenrir</option><option>Puck</option></select></div><p id="voiceStatus">Озвучка не создана</p><p id="plan"></p>
+<p id="plan"></p>
 </section>
 <section>
 <canvas id="cv" width="720" height="1280"></canvas>
@@ -45,7 +45,7 @@ const mk=()=>{const c=document.createElement('canvas');c.width=W;c.height=H;retu
 const A=mk(),B=mk();
 const clamp=x=>Math.max(0,Math.min(1,x)),eo=x=>1-(1-clamp(x))**3,sm=x=>(x=clamp(x))*x*(3-2*x);
 const back=x=>{x=clamp(x);return 1+2.7*(x-1)**3+1.7*(x-1)**2};
-let voices=[],voiceScript='',voiceNodes=[],choices=[],bgs=[],trs=[];
+let choices=[],bgs=[],trs=[];
 let logo=null,pics=[],scenes=[],dur=30,hue=88,autoScenes=[],directedPlan=[],directedScript="";
 const col=(s,l,a=1)=>`hsla(${hue},${s}%,${l}%,${a})`;
 const font=s=>`900 ${s}px Montserrat,system-ui,sans-serif`;
@@ -96,8 +96,8 @@ function direct(){
   const scene={type,line,list,head:plain.split(':')[0],weight:2+plain.split(/\s+/).length*.28+(list.length>1?1:0),dark:true,background:bgs[i]??auto.bg};
   if(type==='object')scene.pic=pics[pic++%pics.length];return scene;
  });
- autoScenes.length=lines.length;const total=scenes.reduce((n,s)=>n+s.weight,0);let t=0;const voiced=voiceScript===$('script').value&&voices.length===scenes.length;
- scenes.forEach((s,i)=>{s.a=t;s.d=voiced?voices[i].duration+.35:s.weight/total*dur;t+=s.d;s.move=trs[i]||autoScenes[i].move});if(voiced)dur=t;
+ autoScenes.length=lines.length;const total=scenes.reduce((n,s)=>n+s.weight,0);let t=0;
+ scenes.forEach((s,i)=>{s.a=t;s.d=s.weight/total*dur;t+=s.d;s.move=trs[i]||autoScenes[i].move});
  const sel=$('sceneChoice'),old=sel.value;sel.replaceChildren(...lines.map((l,i)=>new Option(`${i+1}. ${l.replace(/[\[\]]/g,'').slice(0,50)}`,i)));if(+old<lines.length)sel.value=old||0;
  const mv={left:'сдвиг влево',up:'сдвиг вверх',zoom:'наезд',iris:'круг'};
  $('plan').textContent=scenes.length?scenes.map((s,i)=>`${s.a.toFixed(1)} с: ${animationNames[s.type]||s.type} · ${BG[s.background][0]}${i?' · '+mv[s.move]:''}`).join('\n'):'Введите сценарий, чтобы собрать видео.';
@@ -217,10 +217,23 @@ const T={
     if(u>1.2){const p=sm((u-1.2)/.8);cursor(c,740-230*p,1220-285*p,Math.sin(clamp((u-2)/.3)*Math.PI))}
   }
 };
+// Для монтажа длинная строка делится на последовательные подписи по два слова.
+function captionParts(line){const list=tokens(line),parts=[];for(let i=0;i<list.length;i+=2)parts.push(list.slice(i,i+2).map(k=>k.acc?'['+k.word+']':k.word).join(' '));return parts}
+function shortLabel(text){const words=String(text||'').trim().split(/\s+/).filter(Boolean);if(words.length<=2)return words.join(' ');const n=words.findIndex(w=>/\d/.test(w));return n>0?words.slice(n-1,n+1).join(' '):n===0?words.slice(0,2).join(' '):words.slice(0,2).join(' ')}
+function renderSceneText(c,s,u){
+ const parts=captionParts(s.line);if(!parts.length)return;const type=s.type,isText=animationGroups['Субтитры'].includes(type)||animationGroups['Акцент текста'].includes(type);
+ if(isText){const span=s.d/parts.length,index=Math.min(parts.length-1,Math.max(0,Math.floor(u/span))),local=Math.max(0,u-index*span),virtual=2.4;
+  T[type](c,{...s,line:parts[index],d:virtual},Math.min(virtual-.001,local/Math.max(.001,span)*virtual));return}
+ // Инфографика и бренд сначала показываются с короткими подписями, затем идёт текст сценария.
+ const visualDuration=Math.min(s.d*.45,Math.max(.55,s.d*.32));
+ if(u<visualDuration){const hasNumber=(s.line.match(/\S*\d\S*/)||[])[0],summary=hasNumber?shortLabel(s.line.slice(Math.max(0,s.line.indexOf(hasNumber)-30))):shortLabel(s.line),short={...s,line:summary,head:shortLabel(s.head),list:s.list.map(shortLabel),d:Math.max(2.2,visualDuration)};T[type](c,short,Math.max(0,u)/Math.max(.001,visualDuration)*short.d);return}
+ const remaining=Math.max(.001,s.d-visualDuration),span=remaining/parts.length,index=Math.min(parts.length-1,Math.max(0,Math.floor((u-visualDuration)/span))),local=Math.max(0,u-visualDuration-index*span),virtual=1.6;
+ T.subPhrase(c,{...s,line:parts[index],d:virtual},Math.min(virtual-.001,local/Math.max(.001,span)*virtual));
+}
 function paint(cv,s,u){
   const c=cv.getContext('2d');c.save();if(s.white)fill(c,'#fff');else if(s.background!==undefined)BG[s.background][2](c,s.a+u);else bg(c,s.a+u,s.dark);
   const z=1+Math.max(0,u)*.012;c.translate(360,640);c.scale(z,z);c.translate(-360,-640);
-  T[s.type](c,s,Math.max(0,u));c.restore();
+  if(s.preview)T[s.type](c,s,Math.max(0,u));else renderSceneText(c,s,Math.max(0,u));c.restore();
 }
 function draw(t){
   if(!scenes.length)return;
@@ -523,7 +536,7 @@ const kind=id=>/^bg\d/.test(id)?'bg':id.startsWith('tr')?'tr':'type';
 function preview(id){
   cancelAnimationFrame(pvRaf);selected=id;pvStart=performance.now();$('pvTitle').textContent=animationNames[id];
   document.querySelectorAll('#grid button').forEach(b=>b.classList.toggle('on',b.dataset.id===id));
-  const sub=animationGroups['Субтитры'].includes(id),sample={a:0,d:4,type:kind(id)==='type'?id:'words',line:id==='subPhrase'||sub?'Сильные идеи создают яркое движение каждый день':'Создавайте [яркие] видео',head:'Это просто',list:['быстро','ярко','красиво'],dark:!sub,white:sub,pic:pics[0]};
+  const sub=animationGroups['Субтитры'].includes(id),sample={preview:true,a:0,d:4,type:kind(id)==='type'?id:'words',line:id==='subPhrase'||sub?'Сильные идеи создают яркое движение каждый день':'Создавайте [яркие] видео',head:'Это просто',list:['быстро','ярко','красиво'],dark:!sub,white:sub,pic:pics[0]};
   if(id==='object'&&!pics.length){const m=document.createElement('canvas');m.width=m.height=400;const c=m.getContext('2d');c.fillStyle=col(85,55);c.beginPath();c.roundRect(15,15,370,370,80);c.fill();c.fillStyle='#fff';c.font='bold 160px sans-serif';c.textAlign='center';c.fillText('✦',200,260);sample.pic=m}
   if(id.startsWith('ig')||id==='stackCards'){sample.head='Пример данных';sample.line='Пример данных';sample.list=['Пн 25%','Вт 45%','Ср 70%','Чт 90%'];sample.d=5}
   (function frame(now){if($('libraryPage').hidden)return;const t=Math.max(0,(now-pvStart)/1000),c=$('pv').getContext('2d');
@@ -553,48 +566,21 @@ function setChoice(value){
   direct();$('applyStatus').textContent=value===null?'Сброшено.':`«${animationNames[selected]}» → сцена ${i+1}.`;
 }
 $('apply').onclick=()=>setChoice(true);$('reset').onclick=()=>setChoice(null);
-$('voice').onclick=async()=>{
-  const url=$('worker').value.trim().replace(/\/+$/,''),script=$('script').value,out=[];
-  const lines=script.split('\n').map(x=>x.trim()).filter(Boolean).slice(0,16);$('voice').disabled=true;stop();
-  try{ac??=new AudioContext();
-    for(const[i,l]of lines.entries()){$('voiceStatus').textContent=`Озвучка ${i+1} из ${lines.length}…`;
-      const r=await fetch(url+'/tts',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({text:l.replace(/[\[\]]/g,''),voice:$('voiceName').value})}),d=await r.json();if(!r.ok)throw Error(d.error||'HTTP '+r.status);
-      const raw=atob(d.audio),b=ac.createBuffer(1,raw.length>>1,d.sampleRate||24000),ch=b.getChannelData(0);
-      for(let j=0;j<ch.length;j++){const v=raw.charCodeAt(j*2)|raw.charCodeAt(j*2+1)<<8;ch[j]=(v>32767?v-65536:v)/32768}out.push(b)}
-    voices=out;voiceScript=script;direct();$('voiceStatus').textContent=`Озвучка готова: ${dur.toFixed(1)} с.`;
-  }catch(e){$('voiceStatus').textContent='Не удалось создать озвучку: '+e.message}
-  $('voice').disabled=false;
-};
-/* звук: мягкие аккорды, пульс и свист на переходах */
-function sound(ac,out){
-  const t0=ac.currentTime+.05,nodes=[];
-  const tone=(at,f,len,v,end=f)=>{const o=ac.createOscillator(),a=ac.createGain();o.frequency.setValueAtTime(f,t0+at);o.frequency.exponentialRampToValueAtTime(end,t0+at+len);
-    a.gain.setValueAtTime(.0001,t0+at);a.gain.exponentialRampToValueAtTime(v,t0+at+.02);a.gain.exponentialRampToValueAtTime(.0001,t0+at+len);o.connect(a).connect(out);o.start(t0+at);o.stop(t0+at+len);nodes.push(o)};
-  const chords=[[220,262,330],[175,220,262],[262,330,392],[196,247,294]];
-  for(let b=0;b<dur*2;b++){const ch=chords[(b>>2)%4],t=b/2;if(b%4===0)ch.forEach(f=>tone(t,f,1.9,.035));tone(t,ch[b%3]*2,.25,.03);if(t>2)tone(t,120,.18,.2,45)}
-  scenes.slice(1).forEach(s=>tone(s.a-.25,200,.45,.07,1600));
-  return()=>nodes.forEach(o=>{try{o.stop()}catch{}});
-}
-
 /* плеер и запись */
-let raf=0,stopSound=null,rec=null,ac=null;
-function stop(){cancelAnimationFrame(raf);raf=0;stopSound?.();voiceNodes.forEach(n=>n.stop());voiceNodes=[];stopSound=null;if(rec?.state==='recording')rec.stop();$('play').textContent='Смотреть'}
+let raf=0,rec=null;
+function stop(){cancelAnimationFrame(raf);raf=0;if(rec?.state==='recording')rec.stop();$('play').textContent='Смотреть'}
 async function run(record){
   stop();direct();if(!scenes.length){$('msg').textContent='Введите сценарий: одна строка — одна сцена.';return}await document.fonts.load(font(80));
-  ac??=new AudioContext();await ac.resume();
-  const bus=ac.createGain();bus.connect(ac.destination);
   if(record){
-    const dest=ac.createMediaStreamDestination();bus.connect(dest);
-    const stream=$('cv').captureStream(30);stream.addTrack(dest.stream.getAudioTracks()[0]);
-    const type=['video/mp4;codecs=avc1,mp4a.40.2','video/webm;codecs=vp9,opus','video/webm'].find(t=>MediaRecorder.isTypeSupported(t));
+    const stream=$('cv').captureStream(30);
+    const type=['video/mp4;codecs=avc1','video/webm;codecs=vp9','video/webm'].find(t=>MediaRecorder.isTypeSupported(t));
     const chunks=[],r=rec=new MediaRecorder(stream,{mimeType:type,videoBitsPerSecond:8e6});
     r.ondataavailable=e=>chunks.push(e.data);
     r.onstop=()=>{$('rec').disabled=false;if(!r.done){$('msg').textContent='Запись остановлена, файл не сохранён.';return}
       const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(chunks,{type}));a.download='video.'+(type.includes('mp4')?'mp4':'webm');a.click();$('msg').textContent='Видео сохранено.'};
     draw(0);r.start();$('rec').disabled=true;$('msg').textContent='Идёт запись. Не переключайте вкладку.';
   }
-  stopSound=sound(ac,bus);
-  if(voiceScript===$('script').value&&voices.length===scenes.length)voiceNodes=voices.map((b,i)=>{const n=ac.createBufferSource();n.buffer=b;n.connect(bus);n.start(ac.currentTime+.05+scenes[i].a);return n});$('play').textContent='Стоп';
+  $('play').textContent='Стоп';
   const t0=performance.now();
   (function tick(){const t=(performance.now()-t0)/1000;draw(Math.min(t,dur-.001));$('seek').value=t/dur*1000;
     if(t<dur)raf=requestAnimationFrame(tick);else{if(record)rec.done=true;stop()}})();
@@ -602,7 +588,7 @@ async function run(record){
 $('play').onclick=()=>raf?stop():run(false);
 $('rec').onclick=()=>run(true).catch(e=>{$('rec').disabled=false;$('msg').textContent='Не удалось записать: '+e.message+'. Откройте файл в свежем Chrome.'});
 $('seek').oninput=()=>{stop();draw(+$('seek').value/1000*(dur-.001))};
-['script','brand','contact','sec','pal'].forEach(id=>$(id).oninput=()=>{stop();if(id==='script'){directedPlan=[];directedScript='';autoScenes=[];voices=[];voiceScript='';$('voiceStatus').textContent='Сценарий изменён — создайте озвучку заново.'}direct()});
+['script','brand','contact','sec','pal'].forEach(id=>$(id).oninput=()=>{stop();if(id==='script'){directedPlan=[];directedScript='';autoScenes=[]}direct()});
 $('shuffle').onclick=()=>{stop();autoScenes=[];direct();$('msg').textContent=scenes.length?'Новый вариант собран. Выбранные вручную элементы сохранены.':'Введите сценарий для сборки видео.'};
 
 const load=f=>new Promise((ok,no)=>{const i=new Image();i.onload=()=>ok(i);i.onerror=no;i.src=URL.createObjectURL(f)});
@@ -617,7 +603,7 @@ $('ai').onclick=async()=>{
   try{
     const r=await fetch(url+'/script',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({prompt,seconds:+$('sec').value})});
     const d=await r.json();if(!r.ok)throw Error(d.error||'HTTP '+r.status);
-    choices=[];bgs=[];trs=[];autoScenes=[];directedPlan=[];directedScript='';voices=[];voiceScript='';$('script').value=d.segments.map(x=>x.text.replace(/\n/g,' ')).join('\n');stop();direct();$('msg').textContent='Сценарий готов. Подбираю оформление…';try{await requestDirection();$('msg').textContent='Сценарий и оформление готовы. Проверьте факты и план.'}catch(e){$('msg').textContent='Сценарий готов. Подбор по смыслу недоступен: '+e.message+'. Обновите воркер; пока используется локальный подбор.'}
+    choices=[];bgs=[];trs=[];autoScenes=[];directedPlan=[];directedScript='';$('script').value=d.segments.map(x=>x.text.replace(/\n/g,' ')).join('\n');stop();direct();$('msg').textContent='Сценарий готов. Подбираю оформление…';try{await requestDirection();$('msg').textContent='Сценарий и оформление готовы. Проверьте факты и план.'}catch(e){$('msg').textContent='Сценарий готов. Подбор по смыслу недоступен: '+e.message+'. Обновите воркер; пока используется локальный подбор.'}
   }catch(e){$('msg').textContent='Сценарий не получен: '+e.message}
   $('ai').disabled=false;
 };

@@ -165,14 +165,38 @@ async function align(body,env){
 }
 
 
+const exactFragment=(source,fragment)=>{source=source.toLowerCase();fragment=fragment.toLowerCase();let at=-1;while((at=source.indexOf(fragment,at+1))>=0){const left=source[at-1]||'',right=source[at+fragment.length]||'';if(!(/\d/.test(fragment[0])&&/\d/.test(left))&&!(/\d/.test(fragment.at(-1))&&/\d/.test(right)))return true}return false};
+// Монтажный план получает актуальный каталог от самого редактора.
+async function directScenes(body,env){
+ const scenes=(Array.isArray(body.scenes)?body.scenes:[]).slice(0,16).map(x=>String(x||'').trim().slice(0,1000));
+ if(!scenes.length||scenes.some(x=>!x))throw new Error('Для подбора нужны строки сценария');
+ const groups=body.catalog&&typeof body.catalog==='object'?body.catalog:{};
+ const catalog={};for(const key of ['subtitles','accents','infographics','backgrounds','transitions','brand'])catalog[key]=(Array.isArray(groups[key])?groups[key]:[]).slice(0,120).filter(x=>x&&typeof x.id==='string'&&typeof x.name==='string').map(x=>({id:x.id.slice(0,60),name:x.name.slice(0,120)}));
+ if(!catalog.subtitles.length)throw new Error('Редактор не передал каталог элементов');
+ const allowed=new Set([...catalog.subtitles,...catalog.accents,...catalog.infographics,...catalog.brand].map(x=>x.id));
+ const backgrounds=new Set(catalog.backgrounds.map(x=>x.id)),transitions=new Set(catalog.transitions.map(x=>x.id));
+ const schema={type:'OBJECT',properties:{scenes:{type:'ARRAY',items:{type:'OBJECT',properties:{index:{type:'INTEGER'},visual:{type:'STRING'},background:{type:'STRING'},transition:{type:'STRING'},items:{type:'ARRAY',items:{type:'STRING'}}},required:['index','visual','background','transition','items']}}},required:['scenes']};
+ const guide=[
+ 'Ты режиссёр динамичного вертикального рекламного видео. Подбери для КАЖДОЙ сцены один visual, фон и переход строго по ID из переданного каталога. Сохрани индексы. Все указанные элементы реально существуют; их названия описывают эффект.',
+ 'Чередуй форматы субтитров с движением камеры, словами и акцентами; не ставь подряд одинаковый приём и не заполняй каждый кадр длинной целой фразой. Используй инфографику по смыслу, когда она ясно помогает передать числа, сравнение, долю, этапы, состав или связи.',
+ 'Графики, пропорции, проценты и сравнительные столбцы применяй только при наличии соответствующих чисел в тексте. Не изобретай данных, подписей, долей, брендов или причин. Для items выписывай только короткие дословные фрагменты ИМЕННО текущей сцены; если нет подходящих данных, оставь items пустым и используй текстовый формат.',
+ 'Не подменяй значения условными данными. Для шкал и колец нужны явные проценты, для круговой диаграммы — несколько долей, для сравнительных графиков — минимум два значения; одиночную цифру показывай крупно. Не используй логотип или изображение, если их нет в каталоге.',
+ 'Верни JSON scenes: index (с нуля), visual, background, transition и items. Не изменяй текст сценария.'
+ ].join('\n');
+ const result=await requestGemini([env.SCRIPT_MODEL,...SCRIPT_MODELS],{contents:[{role:'user',parts:[{text:guide+'\nКаталог: '+JSON.stringify(catalog)+'\nСцены: '+JSON.stringify(scenes.map((text,index)=>({index,text})))}]}],generationConfig:{responseMimeType:'application/json',responseSchema:schema,temperature:.45,maxOutputTokens:8192}},env);
+ let parsed;try{parsed=JSON.parse(text(result.data))}catch{throw new Error('Не удалось разобрать монтажный план')}
+ const plans=(Array.isArray(parsed.scenes)?parsed.scenes:[]).map(x=>{const index=Number(x.index);if(!Number.isInteger(index)||index<0||index>=scenes.length)return null;const source=scenes[index].replace(/[\[\]]/g,'').toLowerCase();return {index,visual:allowed.has(x.visual)?x.visual:'',background:backgrounds.has(x.background)?x.background:'',transition:transitions.has(x.transition)?x.transition:'',items:(Array.isArray(x.items)?x.items:[]).map(v=>String(v).trim()).filter(v=>v&&exactFragment(source,v)).slice(0,6)}}).filter(Boolean);
+ return {scenes:plans,model:result.model};
+}
+
 export default {async fetch(request,env){
  if(request.method==="OPTIONS")return new Response(null,{status:204,headers:cors(env)});
  const path=new URL(request.url).pathname;
  if(path==="/health"&&request.method==="GET")return json({ok:true,configured:!!env.GEMINI_API_KEY},200,env);
- if(!["/script","/tts","/align"].includes(path))return json({error:"Маршрут не найден"},404,env);
+ if(!["/script","/tts","/align","/direct"].includes(path))return json({error:"Маршрут не найден"},404,env);
  if(request.method!=="POST")return json({error:"Нужен POST"},405,env);
  if(!env.GEMINI_API_KEY)return json({error:"В Cloudflare не задан Secret GEMINI_API_KEY"},500,env);
- try{const body=await request.json();return json(path==="/script"?await script(body,env):path==="/tts"?await tts(body,env):await align(body,env),200,env);}
+ try{const body=await request.json();return json(path==="/script"?await script(body,env):path==="/tts"?await tts(body,env):path==="/direct"?await directScenes(body,env):await align(body,env),200,env);}
  catch(e){return json({error:String(e.message||e).slice(0,300)},Number(e.status)||502,env);}
 }};
 

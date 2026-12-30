@@ -56,21 +56,19 @@ function animationRate(id){return id?.startsWith('subArc')?2:id?.startsWith('sub
 function pickDifferent(pool,previous){const options=pool.length>1?pool.filter(x=>x!==previous):pool;return options[Math.floor(Math.random()*options.length)]}
 function direct(){
  const lines=$('script').value.split('\n').map(s=>s.trim()).filter(Boolean).slice(0,16),requested=Math.max(10,Math.min(90,+$('sec').value||30));hue=+$('pal').value;planError='';
- const pool=animationGroups['Субтитры'].filter(id=>T[id]),counts={},reserved={};
- lines.forEach((line,i)=>{const id=choices[i];if(pool.includes(id))reserved[id]=(reserved[id]||0)+1});
- if(Object.values(reserved).some(n=>n>2))planError='Одну анимацию можно использовать в ролике не более двух раз.';
- let last=null,remainingSingles=lines.reduce((n,line,i)=>n+captionParts(line).filter((part,j)=>part.replace(/[\[\]]/g,'').trim().split(/\s+/).length===1&&!(j===0&&pool.includes(choices[i]))).length,0);
+ const pool=animationGroups['Субтитры'].filter(id=>T[id]),threads=pool.filter(id=>id.startsWith('subArc')),counts={},reserved={};
+ lines.forEach((line,i)=>{const id=choices[i];if(pool.includes(id)&&id!=='subWord')reserved[id]=(reserved[id]||0)+1});
+ if(Object.values(reserved).some(n=>n>2))planError='Одну стилизованную анимацию можно использовать в ролике не более двух раз.';
+ let last=null;
  scenes=lines.map((line,i)=>{
   const plain=line.replace(/[\[\]]/g,''),parts=captionParts(line),chosen=pool.includes(choices[i])?choices[i]:null;
+  const listText=plain.includes(':')?plain.split(':').slice(1).join(':'):'',listItems=listText.split(/[,;]+/).map(x=>x.trim()).filter(Boolean);
+  const isList=listItems.length>=2||plain.split(/[,;]+/).filter(x=>x.trim()).length>=3||/(?:^|\s)1[.)]\s.+(?:^|\s)2[.)]\s|перв(?:ый|ое|ая|ым).+втор(?:ой|ое|ая|ым)/i.test(plain);
   if(!autoScenes[i])autoScenes[i]={};const auto=autoScenes[i],prev=autoScenes[i-1];if(auto.bg===undefined)auto.bg=pickDifferent(BG.map((_,n)=>n),prev?.bg);
   const old=auto.styles||[];auto.styles=parts.map((part,j)=>{
-   if(j===0&&chosen){reserved[chosen]--;counts[chosen]=(counts[chosen]||0)+1;last=chosen;return chosen}
-   const words=part.replace(/[\[\]]/g,'').trim().split(/\s+/);if(words.length===1)remainingSingles--;
-   let eligible=pool.filter(id=>(words.length>1||!id.startsWith('subArc'))&&(counts[id]||0)+(reserved[id]||0)<2);
-   const singleCapacity=pool.filter(id=>!id.startsWith('subArc')).reduce((n,id)=>n+Math.max(0,2-(counts[id]||0)-(reserved[id]||0)),0);
-   if(words.length>1&&singleCapacity<=remainingSingles)eligible=eligible.filter(id=>id.startsWith('subArc'));
-   if(!eligible.length){planError='Для этого сценария не хватает разных анимаций: сократите текст, чтобы каждый шаблон повторялся не более одного раза.';return null}
-   const available=eligible.length>1?eligible.filter(id=>id!==last):eligible,id=available.includes(old[j])?old[j]:available[Math.floor(Math.random()*available.length)];counts[id]=(counts[id]||0)+1;last=id;return id;
+   if(j===0&&chosen){if(chosen!=='subWord'){reserved[chosen]--;counts[chosen]=(counts[chosen]||0)+1;last=chosen}return chosen}
+   if(j===0&&isList&&tokens(part).length>=2){const eligible=threads.filter(id=>(counts[id]||0)+(reserved[id]||0)<2);if(eligible.length){const available=eligible.length>1?eligible.filter(id=>id!==last):eligible,id=available.includes(old[j])?old[j]:available[Math.floor(Math.random()*available.length)];counts[id]=(counts[id]||0)+1;last=id;return id}}
+   return 'subWord';
   });
   return {type:auto.styles[0],styles:auto.styles,line,parts,list:[],head:plain,dark:true,background:bgs[i]??auto.bg};
  });

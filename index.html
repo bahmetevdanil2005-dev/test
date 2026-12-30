@@ -274,9 +274,9 @@ const BG=GROUPS.flatMap(([,f,names])=>names.split(',').map((name,n)=>[name,1,(c,
 const animationNames={};
 T.stackCards=(c,s,u)=>{for(let i=2;i>=0;i--)item(c,360+(i-1)*35,640+(i-1)*35,back((u-i*.12)/.65),1,0,c=>{c.fillStyle=i?col(55,25+i*5):col(90,62);c.beginPath();c.roundRect(-290,-145,580,290,30);c.fill()},(i-1)*.07);words(c,s.line,640,55,u,s.d,false)};
 T.countdown=(c,s,u)=>{item(c,360,470,back(u/.6),1,0,c=>{c.fillStyle=col(90,62);c.beginPath();c.arc(0,0,110,0,7);c.fill();label(c,String(Math.max(1,3-Math.floor(u))),0,5,120,col(90,10))});words(c,s.line,760,65,u,s.d,true)};
-Object.assign(animationNames,{run:'Бегущая строка',subArcRight:'Нить вправо',subArcLeft:'Нить влево',subArcCircle:'Нить по кругу',subArcDown:'Нить вниз',subPhrase:'Обычные фразы',subOne:'Одно слово',subBall:'Прыгающий кружок',subBallUp:'Кружок: лесенка вверх',subBallDown:'Кружок: лесенка вниз',swap:'Смена слов',cards:'Карточки',stackCards:'Стопка карточек',countdown:'Цифровой ритм',button:'Кнопка',object:'Изображение',reveal:'Появление бренда',cta:'Финал',words:'Слова лесенкой',trleft:'Сдвиг влево',trup:'Сдвиг вверх',trzoom:'Наезд',triris:'Круг'});
+Object.assign(animationNames,{run:'Бегущая строка',subArcRight:'Нить вправо',subArcLeft:'Нить влево',subArcCircle:'Нить по кругу',subArcDown:'Нить вниз',subPhrase:'Обычные фразы',subOne:'Одно слово',subBall:'Прыгающий кружок',subBallUp:'Кружок: лесенка вверх',subBallDown:'Кружок: лесенка вниз',subBallTrail:'Кружок со следом',swap:'Смена слов',cards:'Карточки',stackCards:'Стопка карточек',countdown:'Цифровой ритм',button:'Кнопка',object:'Изображение',reveal:'Появление бренда',cta:'Финал',words:'Слова лесенкой',trleft:'Сдвиг влево',trup:'Сдвиг вверх',trzoom:'Наезд',triris:'Круг'});
 BG.forEach((b,i)=>animationNames['bg'+i]=b[0]);
-const animationGroups={'Фоны':[],'Субтитры':['run','subArcRight','subArcLeft','subArcCircle','subArcDown','subBall','subBallUp','subBallDown'],'Акцент текста':[],'Инфографика':['swap','cards','stackCards','countdown','button','object'],'Переходы':['trleft','trup','trzoom','triris'],'Бренд':['reveal','cta']};
+const animationGroups={'Фоны':[],'Субтитры':['run','subArcRight','subArcLeft','subArcCircle','subArcDown','subBall','subBallUp','subBallDown','subBallTrail'],'Акцент текста':[],'Инфографика':['swap','cards','stackCards','countdown','button','object'],'Переходы':['trleft','trup','trzoom','triris'],'Бренд':['reveal','cta']};
 (()=>{
 const split=s=>s.line.replace(/[\[\]]/g,'').trim().split(/\s+/).filter(Boolean);
 const inkOf=s=>s.dark?'#fff':'#111';
@@ -332,6 +332,22 @@ function bouncingBall(c,s,u,stair){
   c.lineTo(bx+.1,by);c.stroke();c.restore();
 }
 T.subBall=(c,s,u)=>bouncingBall(c,s,u,0);T.subBallUp=(c,s,u)=>bouncingBall(c,s,u,-105);T.subBallDown=(c,s,u)=>bouncingBall(c,s,u,105);
+// Кружок движется над словами; след постепенно растворяется, не перекрывая текст.
+T.subBallTrail=(c,s,u)=>{
+ const words=split(s);if(!words.length)return;c.font=font(86);let x=0;
+ const list=words.map(word=>{const width=c.measureText(word).width,entry={word,width,x:x+width/2};x+=width+135;return entry});
+ const first=.42,step=Math.min(.85,Math.max(.5,(s.d-.9)/Math.max(1,words.length))),point=t=>{
+  if(t<=first)return {x:list[0].x,y:-150};const pos=(t-first)/step,i=Math.min(words.length-1,Math.floor(pos)),a=list[i],b=list[i+1];if(!b)return {x:a.x,y:-150};
+  const p=sm(pos-i),wiggle=Math.sin(p*Math.PI)*Math.sin(p*Math.PI*2+i*.9);
+  return {x:a.x+(b.x-a.x)*p,y:-150-100*Math.sin(Math.PI*p)+25*wiggle};
+ };
+ const now=point(u);c.save();c.translate(360-now.x,680);c.font=font(86);c.textAlign='left';c.textBaseline='middle';c.fillStyle=inkOf(s);
+ list.forEach((v,i)=>{const a=eo((u-first-i*step)/.25);if(a<=0)return;c.save();c.globalAlpha*=a;c.fillText(v.word,v.x-v.width/2,0);c.restore()});
+ const trail=.75,steps=24;c.lineCap='round';c.lineJoin='round';
+ for(let j=1;j<=steps;j++){const ageA=trail*(1-(j-1)/steps),ageB=trail*(1-j/steps),a=point(Math.max(first,u-ageA)),b=point(Math.max(first,u-ageB));c.beginPath();c.moveTo(a.x,a.y);c.lineTo(b.x,b.y);c.strokeStyle=col(90,60,.75*j/steps);c.lineWidth=5+14*j/steps;c.stroke()}
+ const gradient=c.createRadialGradient(now.x-8,now.y-8,1,now.x,now.y,28);gradient.addColorStop(0,col(95,83));gradient.addColorStop(.55,col(90,60));gradient.addColorStop(1,col(85,36));c.fillStyle=gradient;c.beginPath();c.arc(now.x,now.y,24,0,Math.PI*2);c.fill();c.restore();
+};
+
 
 /* АКЦЕНТЫ: подсвечивается только ОДНО ключевое слово */
 const line=(c,pts,p)=>{const n=Math.max(2,Math.ceil(pts.length*p));if(p<=0)return;c.beginPath();pts.slice(0,n).forEach((q,i)=>i?c.lineTo(...q):c.moveTo(...q));c.stroke()};
@@ -451,7 +467,7 @@ const previewSurface=mk();
 const kind=id=>/^bg\d/.test(id)?'bg':id.startsWith('tr')?'tr':'type';
 function previewSample(id){
  const sub=animationGroups['Субтитры'].includes(id),sample={preview:true,a:0,d:4,type:kind(id)==='type'?id:'words',line:sub?'Сильные идеи создают яркое движение каждый день':'Создавайте [яркие] видео',head:'Это просто',list:['быстро','ярко','красиво'],dark:!sub,white:sub,pic:pics[0]};
- if(['run','subBall','subBallUp','subBallDown','subArcRight','subArcLeft','subArcDown','subArcCircle'].includes(id)){sample.line='СМЕЛЫЕ ИДЕИ СОЗДАЮТ ЯРКИЕ НОВЫЕ ИСТОРИИ';sample.d=id==='run'||id.startsWith('subBall')?4.5:13.5}
+ if(['run','subBall','subBallUp','subBallDown','subBallTrail','subArcRight','subArcLeft','subArcDown','subArcCircle'].includes(id)){sample.line='СМЕЛЫЕ ИДЕИ СОЗДАЮТ ЯРКИЕ НОВЫЕ ИСТОРИИ';sample.d=id==='run'||id.startsWith('subBall')?4.5:13.5}
  if(id==='object'&&!pics.length){const m=document.createElement('canvas');m.width=m.height=400;const c=m.getContext('2d');c.fillStyle=col(85,55);c.beginPath();c.roundRect(15,15,370,370,80);c.fill();c.fillStyle='#fff';c.font='bold 160px sans-serif';c.textAlign='center';c.fillText('✦',200,260);sample.pic=m}
  if(id.startsWith('ig')||id==='stackCards'){sample.head='Пример данных';sample.line='Пример данных';sample.list=['Пн 25%','Вт 45%','Ср 70%','Чт 90%'];sample.d=5}return sample;
 }

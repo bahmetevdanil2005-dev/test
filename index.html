@@ -28,7 +28,7 @@ canvas{width:100%;max-height:82vh;object-fit:contain;border-radius:14px;backgrou
 <label for="pics">Картинки объектов и скриншоты (PNG, можно несколько)</label><input id="pics" type="file" accept="image/*" multiple>
 <label for="worker">Адрес вашего воркера и тема, если сценарий пишет Gemini</label>
 <input id="worker" value="https://video-radar-api.bahmetevdanil2005.workers.dev"><input id="topic" placeholder="Тема ролика" aria-label="Тема ролика">
-<button id="ai">Написать сценарий</button><button id="shuffle">Собрать новый вариант</button>
+<button id="ai">Написать сценарий</button><button id="analyze">Подобрать анимации по смыслу</button><button id="shuffle">Собрать новый вариант</button>
 <p id="plan"></p>
 </section>
 <section>
@@ -64,12 +64,14 @@ function direct(){
   const plain=line.replace(/[\[\]]/g,''),parts=captionParts(line),chosen=pool.includes(choices[i])?choices[i]:null;
   const listText=plain.includes(':')?plain.split(':').slice(1).join(':'):'',listItems=listText.split(/[,;]+/).map(x=>x.trim()).filter(Boolean);
   const isList=listItems.length>=2||plain.split(/[,;]+/).filter(x=>x.trim()).length>=3||/(?:^|\s)1[.)]\s.+(?:^|\s)2[.)]\s|перв(?:ый|ое|ая|ым).+втор(?:ой|ое|ая|ым)/i.test(plain);
-  const audienceIndex=parts.findIndex(part=>/[?？]/.test(part)||/(?:^|[^\p{L}])(?:вы|вам|вас|вами|ваш(?:а|е|и|его|ему|им|их)?|ты|тебе|тебя|твой|твоя|напишите|расскажите|поделитесь|комментируйте|пишите)(?=$|[^\p{L}])/iu.test(part));
+  const audienceIndex=parts.findIndex((part,j)=>/[?？]/.test(part)||/(?:^|[^\p{L}])(?:напишите|расскажите|поделитесь|комментируйте|пишите|ответьте)(?=$|[^\p{L}])/iu.test(part)||(j===0&&/^(?:вы|вам|вас|ты|тебе|тебя)(?=$|[^\p{L}])/iu.test(part)));
+  const recommendation=directedScript===$('script').value?directedPlan[i]:null,hasSemantic=!!recommendation,hook=i===0&&(/[!！]/.test(plain)||/^(?:внимание|срочно|знаете ли|вы знали|представьте|секрет|главная ошибка)(?=$|[^\p{L}])/iu.test(plain));
   if(!autoScenes[i])autoScenes[i]={};const auto=autoScenes[i],prev=autoScenes[i-1];if(auto.bg===undefined)auto.bg=pickDifferent(BG.map((_,n)=>n),prev?.bg);
   const old=auto.styles||[];auto.styles=parts.map((part,j)=>{
    if(j===0&&chosen){if(chosen!=='subWord'){reserved[chosen]--;counts[chosen]=(counts[chosen]||0)+1;last=chosen}return chosen}
+   if(hasSemantic){const id=recommendation.visual;if(id!=='subWord'&&j===recommendation.fragment&&pool.includes(id)&&(counts[id]||0)+(reserved[id]||0)<2&&(!id.startsWith('subArc')||tokens(part).length>=2)){counts[id]=(counts[id]||0)+1;last=id;return id}return 'subWord'}
    if(j===audienceIndex){const balls=['subBall','subBallUp','subBallDown'].filter(id=>pool.includes(id)&&(counts[id]||0)+(reserved[id]||0)<2);if(balls.length){const available=balls.length>1?balls.filter(id=>id!==last):balls,id=available.includes(old[j])?old[j]:available[Math.floor(Math.random()*available.length)];counts[id]=(counts[id]||0)+1;last=id;return id}}
-   if(j===0&&i===0&&audienceIndex<0&&!isList&&(counts.run||0)+(reserved.run||0)<2){counts.run=(counts.run||0)+1;last='run';return 'run'}
+   if(j===0&&hook&&audienceIndex<0&&!isList&&(counts.run||0)+(reserved.run||0)<2){counts.run=(counts.run||0)+1;last='run';return 'run'}
    if(j===0&&isList&&tokens(part).length>=2){const eligible=threads.filter(id=>(counts[id]||0)+(reserved[id]||0)<2);if(eligible.length){const available=eligible.length>1?eligible.filter(id=>id!==last):eligible,id=available.includes(old[j])?old[j]:available[Math.floor(Math.random()*available.length)];counts[id]=(counts[id]||0)+1;last=id;return id}}
    return 'subWord';
   });
@@ -83,6 +85,16 @@ function direct(){
  const note=minimum>requested?`Длительность увеличена до ${dur.toFixed(1)} с, чтобы анимации успевали завершиться.\n`:'';
  $('plan').textContent=scenes.length?note+scenes.map(s=>`${s.a.toFixed(1)} с: ${s.styles.map(id=>animationNames[id]||id).join(' → ')} · ${BG[s.background][0]}`).join('\n'):'Введите сценарий, чтобы собрать видео.';
  if(scenes.length)draw(+$('seek').value/1000*dur);else{g.fillStyle='#fff';g.fillRect(0,0,W,H)}
+}
+
+// Анализируем сценарий целиком; при недоступном воркере остаются консервативные локальные правила.
+async function analyzeScript(){
+ const url=$('worker').value.trim().replace(/\/+$/,''),script=$('script').value,lines=script.split('\n').map(x=>x.trim()).filter(Boolean).slice(0,16);if(!url||!lines.length)throw Error('Укажите адрес воркера и введите сценарий.');
+ const ids=animationGroups['Субтитры'],descriptions={subWord:'Обычное слово за словом — основной выбор',run:'Бегущая строка только для сильного хука',subBall:'Кружок для вопроса зрителю',subBallUp:'Кружок вверх для вопроса или обращения к зрителю',subBallDown:'Кружок вниз для вопроса или обращения к зрителю',subArcRight:'Нить для перечисления',subArcLeft:'Нить для перечисления',subArcDown:'Нить вниз для последовательных этапов',subArcCircle:'Круговая нить для связанных пунктов'};
+ const catalog={subtitles:ids.map(id=>({id,name:descriptions[id]||animationNames[id]})),backgrounds:[{id:'bg0',name:'Фон'}],transitions:[{id:'trleft',name:'Переход'}]},fragments=lines.map(captionParts);
+ const response=await fetch(url+'/direct',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({scenes:lines,fragments,catalog})});const data=await response.json();if(!response.ok)throw Error(data.error||'HTTP '+response.status);if(script!==$('script').value)throw Error('Сценарий изменился во время анализа.');
+ if(!Array.isArray(data.scenes))throw Error('Воркер не вернул план.');const plan=[];data.scenes.forEach(x=>{if(Number.isInteger(x.index)&&x.index>=0&&x.index<lines.length&&ids.includes(x.visual)&&Number.isInteger(x.fragment)&&x.fragment>=0&&x.fragment<fragments[x.index].length&&Number.isFinite(x.confidence)){plan[x.index]={visual:x.confidence>=.8?x.visual:'subWord',fragment:x.fragment}}});
+ if(!plan.some(Boolean))throw Error('Воркер не поддерживает анализ фрагментов: обновите worker.js в Cloudflare.');directedPlan=plan;directedScript=script;autoScenes=[];direct();return plan.filter(Boolean).length;
 }
 
 /* рисование */
@@ -541,6 +553,7 @@ const load=f=>new Promise((ok,no)=>{const i=new Image();i.onload=()=>ok(i);i.one
 $('logo').onchange=async e=>{if(e.target.files[0])logo=await load(e.target.files[0]);stop();direct()};
 $('pics').onchange=async e=>{pics=await Promise.all([...e.target.files].map(load));stop();direct()};
 
+$('analyze').onclick=async()=>{$('analyze').disabled=true;stop();$('msg').textContent='Анализирую смысл сценария…';try{const n=await analyzeScript();$('msg').textContent=`Анимации подобраны для ${n} сцен. Проверьте план и при необходимости измените выбор вручную.`}catch(e){$('msg').textContent='Анализ недоступен: '+e.message+' Используется упрощённый подбор.'}finally{$('analyze').disabled=false}};
 $('ai').onclick=async()=>{
   const url=$('worker').value.trim().replace(/\/+$/,''),prompt=$('topic').value.trim();
   if(!url||!prompt){$('msg').textContent='Укажите адрес воркера и тему ролика.';return}
@@ -548,7 +561,7 @@ $('ai').onclick=async()=>{
   try{
     const r=await fetch(url+'/script',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({prompt,seconds:+$('sec').value})});
     const d=await r.json();if(!r.ok)throw Error(d.error||'HTTP '+r.status);
-    choices=[];bgs=[];trs=[];autoScenes=[];directedPlan=[];directedScript='';currentTime=0;$('seek').value=0;$('script').value=d.segments.map(x=>x.text.replace(/\n/g,' ')).join('\n');stop();direct();$('msg').textContent='Сценарий готов. Анимации субтитров выбраны случайно; проверьте текст.'
+    choices=[];bgs=[];trs=[];autoScenes=[];directedPlan=[];directedScript='';currentTime=0;$('seek').value=0;$('script').value=d.segments.map(x=>x.text.replace(/\n/g,' ')).join('\n');stop();direct();$('msg').textContent='Сценарий готов. Подбираю анимации по смыслу…';try{await analyzeScript();$('msg').textContent='Сценарий и подбор анимаций готовы. Проверьте текст и план.'}catch(e){$('msg').textContent='Сценарий готов. Анализ по смыслу недоступен: '+e.message+' Используется упрощённый подбор.'}
   }catch(e){$('msg').textContent='Сценарий не получен: '+e.message}
   $('ai').disabled=false;
 };

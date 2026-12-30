@@ -56,7 +56,7 @@ function animationRate(id){return id?.startsWith('subArc')?2:id?.startsWith('sub
 function pickDifferent(pool,previous){const options=pool.length>1?pool.filter(x=>x!==previous):pool;return options[Math.floor(Math.random()*options.length)]}
 function direct(){
  const lines=$('script').value.split('\n').map(s=>s.trim()).filter(Boolean).slice(0,16),requested=Math.max(10,Math.min(90,+$('sec').value||30));hue=+$('pal').value;planError='';
- const pool=animationGroups['Субтитры'].filter(id=>T[id]),threads=pool.filter(id=>id.startsWith('subArc')),counts={},reserved={};
+ const pool=animationGroups['Субтитры'].filter(id=>T[id]),threads=pool.filter(id=>id.startsWith('subArc')),accentPool=animationGroups['Акцент текста'].filter(id=>T[id]),usedAccents=new Set(),counts={},reserved={};
  lines.forEach((line,i)=>{const id=choices[i];if(pool.includes(id)&&id!=='subWord')reserved[id]=(reserved[id]||0)+1});
  if(Object.values(reserved).some(n=>n>2))planError='Одну стилизованную анимацию можно использовать в ролике не более двух раз.';
  let last=null;
@@ -75,7 +75,16 @@ function direct(){
    if(j===0&&isList&&tokens(part).length>=2){const eligible=threads.filter(id=>(counts[id]||0)+(reserved[id]||0)<2);if(eligible.length){const available=eligible.length>1?eligible.filter(id=>id!==last):eligible,id=available.includes(old[j])?old[j]:available[Math.floor(Math.random()*available.length)];counts[id]=(counts[id]||0)+1;last=id;return id}}
    return 'subWord';
   });
-  return {type:auto.styles[0],styles:auto.styles,line,parts,list:[],head:plain,dark:true,background:bgs[i]??auto.bg};
+  // Выносим ключевое слово в отдельный кадр: эффект никогда не получает несколько слов.
+  const outParts=[],outStyles=[],saved=auto.accentStyles||{},nextSaved={},keyOf=w=>String(w||'').replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}%]+$/gu,'').toLocaleLowerCase('ru-RU');let aiUsed=false;
+  parts.forEach((part,j)=>{const all=tokens(part),baseStyle=auto.styles[j];let pending=[],styleUsed=false;
+   const flush=()=>{if(!pending.length)return;const id=!styleUsed&&baseStyle!=='subWord'&&(!baseStyle.startsWith('subArc')||pending.length>=2)?baseStyle:'subWord';if(id!=='subWord')styleUsed=true;outParts.push(pending.join(' '));outStyles.push(id);pending=[]};
+   all.forEach((word,k)=>{const ai=!!recommendation?.accent&&!aiUsed&&keyOf(word.word)===keyOf(recommendation.accent);if(ai)aiUsed=true;const wants=word.acc||ai;
+    if(wants){const slot=j+':'+k,available=accentPool.filter(id=>!usedAccents.has(id));if(available.length){flush();const id=available.includes(saved[slot])?saved[slot]:available[Math.floor(Math.random()*available.length)];usedAccents.add(id);nextSaved[slot]=id;outParts.push(word.word);outStyles.push(id);return}}
+    pending.push(word.word);
+   });flush();
+  });auto.accentStyles=nextSaved;
+  return {type:outStyles[0],styles:outStyles,line,parts:outParts,list:[],head:plain,dark:true,background:bgs[i]??auto.bg};
  });
  autoScenes.length=lines.length;const sel=$('sceneChoice'),old=sel.value;sel.replaceChildren(...lines.map((l,i)=>new Option(`${i+1}. ${l.replace(/[\[\]]/g,'').slice(0,50)}`,i)));if(+old<lines.length)sel.value=old||0;
  if(planError){scenes=[];dur=requested;$('plan').textContent=planError;g.fillStyle='#fff';g.fillRect(0,0,W,H);return}
@@ -93,7 +102,7 @@ async function analyzeScript(){
  const ids=animationGroups['Субтитры'],descriptions={subWord:'Обычное слово за словом — основной выбор',run:'Бегущая строка только для сильного хука',subBall:'Кружок для вопроса зрителю',subBallUp:'Кружок вверх для вопроса или обращения к зрителю',subBallDown:'Кружок вниз для вопроса или обращения к зрителю',subArcRight:'Нить для перечисления',subArcLeft:'Нить для перечисления',subArcDown:'Нить вниз для последовательных этапов',subArcCircle:'Круговая нить для связанных пунктов'};
  const catalog={subtitles:ids.map(id=>({id,name:descriptions[id]||animationNames[id]})),backgrounds:[{id:'bg0',name:'Фон'}],transitions:[{id:'trleft',name:'Переход'}]},fragments=lines.map(captionParts);
  const response=await fetch(url+'/direct',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({scenes:lines,fragments,catalog})});const data=await response.json();if(!response.ok)throw Error(data.error||'HTTP '+response.status);if(script!==$('script').value)throw Error('Сценарий изменился во время анализа.');
- if(!Array.isArray(data.scenes))throw Error('Воркер не вернул план.');const plan=[];data.scenes.forEach(x=>{if(Number.isInteger(x.index)&&x.index>=0&&x.index<lines.length&&ids.includes(x.visual)&&Number.isInteger(x.fragment)&&x.fragment>=0&&x.fragment<fragments[x.index].length&&Number.isFinite(x.confidence)){plan[x.index]={visual:x.confidence>=.8?x.visual:'subWord',fragment:x.fragment}}});
+ if(!Array.isArray(data.scenes))throw Error('Воркер не вернул план.');const plan=[];data.scenes.forEach(x=>{if(Number.isInteger(x.index)&&x.index>=0&&x.index<lines.length&&ids.includes(x.visual)&&Number.isInteger(x.fragment)&&x.fragment>=0&&x.fragment<fragments[x.index].length&&Number.isFinite(x.confidence)){plan[x.index]={visual:x.confidence>=.8?x.visual:'subWord',fragment:x.fragment,accent:x.confidence>=.8&&typeof x.accent==='string'&&!/\s/.test(x.accent.trim())?x.accent.trim():''}}});
  if(!plan.some(Boolean))throw Error('Воркер не поддерживает анализ фрагментов: обновите worker.js в Cloudflare.');directedPlan=plan;directedScript=script;autoScenes=[];direct();return plan.filter(Boolean).length;
 }
 

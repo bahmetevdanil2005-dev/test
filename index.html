@@ -64,9 +64,12 @@ function direct(){
   const plain=line.replace(/[\[\]]/g,''),parts=captionParts(line),chosen=pool.includes(choices[i])?choices[i]:null;
   const listText=plain.includes(':')?plain.split(':').slice(1).join(':'):'',listItems=listText.split(/[,;]+/).map(x=>x.trim()).filter(Boolean);
   const isList=listItems.length>=2||plain.split(/[,;]+/).filter(x=>x.trim()).length>=3||/(?:^|\s)1[.)]\s.+(?:^|\s)2[.)]\s|перв(?:ый|ое|ая|ым).+втор(?:ой|ое|ая|ым)/i.test(plain);
+  const audienceIndex=parts.findIndex(part=>/[?？]/.test(part)||/(?:^|[^\p{L}])(?:вы|вам|вас|вами|ваш(?:а|е|и|его|ему|им|их)?|ты|тебе|тебя|твой|твоя|напишите|расскажите|поделитесь|комментируйте|пишите)(?=$|[^\p{L}])/iu.test(part));
   if(!autoScenes[i])autoScenes[i]={};const auto=autoScenes[i],prev=autoScenes[i-1];if(auto.bg===undefined)auto.bg=pickDifferent(BG.map((_,n)=>n),prev?.bg);
   const old=auto.styles||[];auto.styles=parts.map((part,j)=>{
    if(j===0&&chosen){if(chosen!=='subWord'){reserved[chosen]--;counts[chosen]=(counts[chosen]||0)+1;last=chosen}return chosen}
+   if(j===audienceIndex){const balls=['subBall','subBallUp','subBallDown'].filter(id=>pool.includes(id)&&(counts[id]||0)+(reserved[id]||0)<2);if(balls.length){const available=balls.length>1?balls.filter(id=>id!==last):balls,id=available.includes(old[j])?old[j]:available[Math.floor(Math.random()*available.length)];counts[id]=(counts[id]||0)+1;last=id;return id}}
+   if(j===0&&i===0&&audienceIndex<0&&!isList&&(counts.run||0)+(reserved.run||0)<2){counts.run=(counts.run||0)+1;last='run';return 'run'}
    if(j===0&&isList&&tokens(part).length>=2){const eligible=threads.filter(id=>(counts[id]||0)+(reserved[id]||0)<2);if(eligible.length){const available=eligible.length>1?eligible.filter(id=>id!==last):eligible,id=available.includes(old[j])?old[j]:available[Math.floor(Math.random()*available.length)];counts[id]=(counts[id]||0)+1;last=id;return id}}
    return 'subWord';
   });

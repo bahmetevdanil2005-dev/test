@@ -18,7 +18,7 @@ canvas{width:100%;max-height:82vh;object-fit:contain;border-radius:14px;backgrou
 </style></head><body><nav class="topnav"><button id="editorTab" aria-current="page">Редактор</button><button id="libraryTab">Библиотека анимаций</button></nav><main id="editor">
 <section>
 <h1>Режиссёр</h1>
-<label for="script">Сценарий: одна строка — одна сцена</label>
+<label for="script">Сценарий: одна строка — одна фраза и сцена</label>
 <textarea id="script" placeholder="Введите сценарий: каждая строка — отдельная сцена"></textarea>
 <div class="row"><div><label for="brand">Название</label><input id="brand" placeholder="Название бренда"></div>
 <div><label for="contact">Кнопка в финале</label><input id="contact" placeholder="Ссылка или контакт"></div></div>
@@ -28,7 +28,7 @@ canvas{width:100%;max-height:82vh;object-fit:contain;border-radius:14px;backgrou
 <label for="pics">Картинки объектов и скриншоты (PNG, можно несколько)</label><input id="pics" type="file" accept="image/*" multiple>
 <label for="worker">Адрес вашего воркера и тема, если сценарий пишет Gemini</label>
 <input id="worker" value="https://video-radar-api.bahmetevdanil2005.workers.dev"><input id="topic" placeholder="Тема ролика" aria-label="Тема ролика">
-<button id="ai">Написать сценарий</button><div class="row"><button id="voice">Создать озвучку</button><select id="voiceName" aria-label="Голос"><option>Kore</option><option>Charon</option><option>Aoede</option><option>Fenrir</option><option>Puck</option></select></div><p id="voiceStatus">Озвучка не создана.</p><button id="analyze">Подобрать анимации по смыслу</button><button id="shuffle">Собрать новый вариант</button>
+<button id="ai">Написать сценарий</button><div class="row"><button id="voice">Создать озвучку</button><select id="voiceName" aria-label="Голос"><option>Kore</option><option>Charon</option><option>Aoede</option><option>Fenrir</option><option>Puck</option></select></div><p id="voiceStatus">Озвучка не создана.</p><details id="pausePanel" hidden><summary>Проверить границы фраз</summary><p>Прослушайте границы и при необходимости исправьте время окончания фразы в секундах.</p><div id="pauseRows"></div><button id="pauseSave">Сохранить границы</button><p id="pauseStatus" role="status"></p></details><button id="analyze">Подобрать анимации по смыслу</button><button id="shuffle">Собрать новый вариант</button>
 <p id="plan"></p>
 </section>
 <section>
@@ -90,7 +90,7 @@ function direct(){
  if(planError){scenes=[];dur=requested;$('plan').textContent=planError;g.fillStyle='#fff';g.fillRect(0,0,W,H);return}
  const count=scenes.reduce((n,s)=>n+s.styles.length,0),minTime=(id,part)=>{const n=tokens(part).length,base=id==='subWord'?Math.max(.7,n*.65):id.startsWith('subArc')?1+2.5*Math.max(1,n-1):id.startsWith('subBall')||id==='run'?2.9+Math.max(0,n-2)*.4:2.4;return base/animationRate(id)},minimum=scenes.reduce((sum,s)=>sum+s.styles.reduce((n,id,i)=>n+minTime(id,s.parts[i]),0),0);
  const signature=JSON.stringify(scenes.map(s=>s.parts)),voiced=!!voicePlan&&voicePlan.signature===signature;
- if(voicePlan&&!voiced){voicePlan=null;$('voiceStatus').textContent='Сценарий или разбивка изменились — создайте озвучку заново.'}
+ if(voicePlan&&!voiced){voicePlan=null;$('pausePanel').hidden=true;$('voiceStatus').textContent='Сценарий или разбивка изменились — создайте озвучку заново.'}
  dur=voiced?0:Math.max(requested,minimum);const extra=!voiced&&count?(dur-minimum)/count:0;let t=0;
  scenes.forEach((s,sceneIndex)=>{s.a=t;s.segments=[];let local=0;s.styles.forEach((id,i)=>{const voice=voiced?voicePlan.tracks[sceneIndex][i]:null,d=voice?voice.end-voice.start:minTime(id,s.parts[i])+extra;s.segments.push({a:local,d,type:id,voice});local+=d});s.d=local;t+=local});if(voiced)dur=t;
  const note=!voiced&&minimum>requested?`Длительность увеличена до ${dur.toFixed(1)} с, чтобы анимации успевали завершиться.\n`:'';
@@ -545,12 +545,13 @@ function setChoice(value){
 }
 $('apply').onclick=()=>setChoice(true);$('reset').onclick=()=>setChoice(null);
 /* Пауза и перемотка работают в том же таймлайне, что и запись. */
-let raf=0,rec=null,currentTime=0,playbackStart=0;
+let raf=0,rec=null,currentTime=0,playbackStart=0,audioClockStart=0,audioClockPosition=0;
+function playerTime(){return audioBus&&audioCtx?audioClockPosition+Math.max(0,audioCtx.currentTime-audioClockStart):(performance.now()-playbackStart)/1000}
 function timeLabel(value){const seconds=Math.floor(Math.max(0,value));return Math.floor(seconds/60)+':'+String(seconds%60).padStart(2,'0')}
 function showPosition(value){currentTime=Math.max(0,Math.min(dur,value));$('seek').value=dur?currentTime/dur*1000:0;$('seek').setAttribute('aria-valuetext',timeLabel(currentTime)+' из '+timeLabel(dur));$('timeDisplay').textContent=timeLabel(currentTime)+' / '+timeLabel(dur);if(scenes.length)draw(Math.min(currentTime,Math.max(0,dur-.001)))}
 function stopAudioSources(){for(const source of audioSources){try{source.stop()}catch(e){}try{source.disconnect()}catch(e){}}audioSources=[]}
-function scheduleVoice(position,lead=.05){stopAudioSources();if(!audioBus||!audioCtx||!voicePlan?.buffer||position>=voicePlan.buffer.duration)return;const source=audioCtx.createBufferSource();source.buffer=voicePlan.buffer;source.connect(audioBus);source.start(audioCtx.currentTime+lead,Math.max(0,position));audioSources.push(source)}
-function stop(){stopAudioSources();if(audioBus){audioBus.disconnect();audioBus=null}if(raf){currentTime=Math.max(0,Math.min(dur,(performance.now()-playbackStart)/1000));cancelAnimationFrame(raf);raf=0;showPosition(currentTime)}if(rec?.state==='recording')rec.stop();$('play').textContent='Воспроизвести'}
+function scheduleVoice(position,lead=.05){stopAudioSources();if(!audioBus||!audioCtx||!voicePlan?.buffer||position>=voicePlan.buffer.duration)return;const source=audioCtx.createBufferSource();source.buffer=voicePlan.buffer;source.connect(audioBus);audioClockStart=audioCtx.currentTime+lead;audioClockPosition=Math.max(0,position);source.start(audioClockStart,audioClockPosition);audioSources.push(source)}
+function stop(){const position=raf?playerTime():currentTime;stopAudioSources();if(audioBus){audioBus.disconnect();audioBus=null}if(raf){currentTime=Math.max(0,Math.min(dur,position));cancelAnimationFrame(raf);raf=0;showPosition(currentTime)}if(rec?.state==='recording')rec.stop();$('play').textContent='Воспроизвести'}
 async function run(record){
   stop();direct();if(!scenes.length){$('msg').textContent=planError||'Введите сценарий: одна строка — одна сцена.';return}await document.fonts.load(font(80));
   if(record||currentTime>=dur-.001)showPosition(0);
@@ -566,7 +567,7 @@ async function run(record){
     draw(0);r.start();$('rec').disabled=true;$('seek').disabled=true;$('msg').textContent='Идёт запись. Не переключайте вкладку.';
   }
   const lead=hasVoice?.05:0;if(hasVoice)scheduleVoice(currentTime,lead);$('play').textContent='Пауза';playbackStart=performance.now()+lead*1000-currentTime*1000;
-  (function tick(){const t=(performance.now()-playbackStart)/1000;showPosition(t);
+  (function tick(){const t=playerTime();showPosition(t);
     if(t<dur)raf=requestAnimationFrame(tick);else{raf=0;if(record)rec.done=true;stop()}})();
 }
 $('play').onclick=()=>raf?stop():run(false).catch(e=>{stop();$('msg').textContent='Не удалось запустить: '+e.message});
@@ -579,35 +580,24 @@ const load=f=>new Promise((ok,no)=>{const i=new Image();i.onload=()=>ok(i);i.one
 $('logo').onchange=async e=>{if(e.target.files[0])logo=await load(e.target.files[0]);stop();direct()};
 $('pics').onchange=async e=>{pics=await Promise.all([...e.target.files].map(load));stop();direct()};
 
-// Одна общая озвучка и её метки распределяются по фрагментам сценария.
-function normalizedVoiceWord(word){return String(word).toLocaleLowerCase('ru-RU').replace(/ё/g,'е').replace(/[^\p{L}\p{N}]+/gu,'')}
-// Сопоставляем слова по порядку, допуская небольшие различия и объединение слов моделью.
-function verifyAlignment(text,words,duration){
- const expected=text.split(/\s+/).filter(Boolean).map(normalizedVoiceWord),raw=Array.isArray(words)?words:[];
- if(!expected.length||!raw.length||!Number.isFinite(duration)||duration<=0)throw Error('Воркер не вернул пригодные метки слов.');
- const actual=raw.map(w=>({text:normalizedVoiceWord(w.text),start:Number(w.start),end:Number(w.end)}));
- if(actual.some((w,i)=>!w.text||!Number.isFinite(w.start)||!Number.isFinite(w.end)||w.start<-.15||w.start>=duration||w.end<=w.start||w.end>duration+.5||(i&&w.start<actual[i-1].start-.15)))throw Error('Воркер вернул некорректное время слов.');
- const n=expected.length,m=actual.length;if(n*m>300000)throw Error('Сценарий слишком длинный для сопоставления меток.');
- const similarity=(a,b)=>{if(a===b)return 1;if(!a||!b)return 0;let prev=Array.from({length:b.length+1},(_,i)=>i);for(let i=1;i<=a.length;i++){const cur=[i];for(let j=1;j<=b.length;j++)cur[j]=Math.min(cur[j-1]+1,prev[j]+1,prev[j-1]+(a[i-1]===b[j-1]?0:1));prev=cur}return 1-prev[b.length]/Math.max(a.length,b.length)};
- const dp=Array.from({length:n+1},()=>new Float64Array(m+1).fill(Infinity)),back=Array.from({length:n+1},()=>Array(m+1));dp[0][0]=0;
- function put(i,j,ni,nj,cost,kind){const score=dp[i][j]+cost;if(score<dp[ni][nj]){dp[ni][nj]=score;back[ni][nj]={i,j,kind}}}
- for(let i=0;i<=n;i++)for(let j=0;j<=m;j++){if(!Number.isFinite(dp[i][j]))continue;if(i<n)put(i,j,i+1,j,.9,'missing');if(j<m)put(i,j,i,j+1,.9,'extra');for(let x=1;x<=2&&i+x<=n;x++)for(let y=1;y<=2&&j+y<=m;y++){const left=expected.slice(i,i+x).join(''),right=actual.slice(j,j+y).map(w=>w.text).join(''),sim=similarity(left,right);if(sim>=(x+y>2?.7:.5))put(i,j,i+x,j+y,(1-sim)*1.3+(x+y-2)*.08,'match')}}
- const matches=[];let i=n,j=m;while(i||j){const step=back[i][j];if(!step)throw Error('Не удалось сопоставить слова с озвучкой.');if(step.kind==='match')matches.push({i:step.i,j:step.j,x:i-step.i,y:j-step.j});i=step.i;j=step.j}matches.reverse();
- const result=Array(n).fill(null);let recognized=0,approximate=false;
- for(const match of matches){const {i,j,x,y}=match,left=expected.slice(i,i+x).join(''),right=actual.slice(j,j+y).map(w=>w.text).join('');if(similarity(left,right)>=.65)recognized+=x;if(left!==right||x!==1||y!==1)approximate=true;const start=Math.max(0,actual[j].start),end=Math.min(duration,actual[j+y-1].end),length=expected.slice(i,i+x).reduce((a,b)=>a+Math.max(1,b.length),0);let used=0;for(let k=0;k<x;k++){const next=used+Math.max(1,expected[i+k].length);result[i+k]={start:start+(end-start)*used/length,end:start+(end-start)*next/length};used=next}}
- if(recognized/Math.max(n,m)<.6)throw Error('Распознанный текст слишком сильно отличается от сценария. Попробуйте создать озвучку ещё раз.');
- // Если модель пропустила отдельные слова, помещаем их в паузу между соседними метками.
- for(let k=0;k<n;){if(result[k]){k++;continue}approximate=true;const first=k;while(k<n&&!result[k])k++;const start=first?result[first-1].end:0,end=k<n?result[k].start:duration;if(end-start<.02*(k-first))throw Error('Для пропущенных слов недостаточно времени в озвучке.');for(let t=first;t<k;t++)result[t]={start:start+(end-start)*(t-first)/(k-first),end:start+(end-start)*(t-first+1)/(k-first)}}
- // Пересекающиеся границы соседних слов исправляем в середине пересечения.
- for(let k=1;k<n;k++)if(result[k].start<result[k-1].end){approximate=true;const boundary=(result[k].start+result[k-1].end)/2;result[k-1].end=boundary;result[k].start=boundary}
- if(result.some(w=>w.start<0||w.end>duration||w.end<=w.start))throw Error('Не удалось восстановить порядок меток.');
- result.approximate=approximate;return result;
+// Находим тихие промежутки в готовой записи. Одна строка сценария — одна фраза.
+function findPauses(buffer){
+ const data=buffer.getChannelData(0),rate=buffer.sampleRate,window=Math.max(1,Math.round(rate*.02)),levels=[];
+ for(let i=0;i<data.length;i+=window){let sum=0,n=Math.min(window,data.length-i);for(let j=0;j<n;j++)sum+=data[i+j]*data[i+j];levels.push(Math.sqrt(sum/n))}
+ const peak=Math.max(...levels);if(peak<.0005)throw Error('Озвучка не содержит различимой речи.');const threshold=Math.max(.001,peak*.055),pauses=[];let start=-1;
+ for(let i=0;i<=levels.length;i++){const quiet=i<levels.length&&levels[i]<threshold;if(quiet&&start<0)start=i;if(!quiet&&start>=0){if((i-start)*.02>=.12&&start>0&&i<levels.length)pauses.push({start:start*.02,end:Math.min(buffer.duration,i*.02),time:(start+i)*.01});start=-1}}
+ let first=levels.findIndex(v=>v>=threshold),last=levels.length-1;while(last>first&&levels[last]<threshold)last--;return {pauses,first:Math.max(0,first*.02),last:Math.min(buffer.duration,(last+1)*.02)};
 }
-function distributeVoiceWords(groups,words,duration){
- const counts=groups.flat().map(part=>part.split(/\s+/).filter(Boolean).length),total=counts.reduce((a,b)=>a+b,0);if(!total||total!==words.length||counts.some(n=>!n))throw Error('Не удалось распределить слова по фрагментам.');
- const flat=[];let index=0,previousEnd=0;counts.forEach((count,i)=>{const part=words.slice(index,index+count),next=words[index+count],end=next?(part.at(-1).end+next.start)/2:duration;if(end<=previousEnd)throw Error('Некорректные границы фрагментов озвучки.');flat.push({start:previousEnd,end,words:part.map(w=>({start:w.start-previousEnd,end:w.end-previousEnd}))});previousEnd=end;index+=count});
- let j=0;return groups.map(group=>group.map(()=>flat[j++]));
+function phraseBoundaries(buffer,groups){
+ const {pauses,first,last}=findPauses(buffer),weights=groups.map(group=>group.join(' ').split(/\s+/).filter(Boolean).reduce((n,w)=>n+Math.max(2,w.length),0)),sum=weights.reduce((a,b)=>a+b,0),bounds=[0];let used=0,previous=0,approximate=false;
+ for(let i=0;i<weights.length-1;i++){used+=weights[i];const target=first+(last-first)*used/sum,remaining=weights.length-i-1,eligible=pauses.filter(p=>p.time>previous+.12&&p.time<buffer.duration-remaining*.12),best=eligible.reduce((best,p)=>!best||Math.abs(p.time-target)<Math.abs(best.time-target)?p:best,null);let boundary;if(best&&Math.abs(best.time-target)<Math.max(.7,buffer.duration*.16)){boundary=best.time;pauses.splice(pauses.indexOf(best),1)}else{approximate=true;boundary=Math.max(previous+.12,Math.min(buffer.duration-remaining*.12,target))}bounds.push(boundary);previous=boundary}
+ bounds.push(buffer.duration);return {bounds,first,last,approximate};
 }
+function tracksFromPhrases(groups,bounds,first,last){
+ return groups.map((group,i)=>{const a=bounds[i],b=bounds[i+1],start=i===0?Math.max(a,first):a,end=i===groups.length-1?Math.min(b,last):b,all=group.flatMap(part=>part.split(/\s+/).filter(Boolean)),weights=all.map(w=>Math.max(2,w.length)),sum=weights.reduce((x,y)=>x+y,0);let progress=0,index=0;const words=weights.map(w=>{const x=start+(end-start)*progress/sum;progress+=w;return {start:x,end:start+(end-start)*progress/sum}});return group.map(part=>{const count=part.split(/\s+/).filter(Boolean).length,own=words.slice(index,index+count),next=words[index+count],partStart=index?words[index].start:a,partEnd=next?next.start:b;index+=count;return {start:partStart,end:partEnd,words:own.map(w=>({start:w.start-partStart,end:w.end-partStart}))}})});
+}
+function showPauseEditor(){const rows=$('pauseRows');rows.replaceChildren();if(!voicePlan||voicePlan.groups.length<2){$('pausePanel').hidden=true;return}voicePlan.groups.slice(0,-1).forEach((group,i)=>{const row=document.createElement('div');row.className='row';row.style.alignItems='center';const button=document.createElement('button');button.textContent='▶';button.style.flex='0 0 42px';button.setAttribute('aria-label','Прослушать окончание фразы '+(i+1));button.onclick=async()=>{stop();showPosition(Math.max(0,voicePlan.bounds[i+1]-1));await run(false)};const label=document.createElement('span');label.textContent=(i+1)+'. '+group.join(' ');const input=document.createElement('input');input.type='number';input.min='0';input.step='0.01';input.value=voicePlan.bounds[i+1].toFixed(2);input.setAttribute('aria-label','Конец фразы '+(i+1));row.append(button,label,input);rows.append(row)});$('pausePanel').hidden=false;$('pauseStatus').textContent=''}
+$('pauseSave').onclick=()=>{if(!voicePlan)return;try{const middle=[...$('pauseRows').querySelectorAll('input')].map(x=>Number(x.value)),bounds=[0,...middle,voicePlan.buffer.duration];for(let i=1;i<bounds.length;i++)if(!Number.isFinite(bounds[i])||bounds[i]-bounds[i-1]<.12)throw Error('Границы должны идти по порядку, с промежутком не менее 0,12 секунды.');if(bounds.length>2&&(bounds[1]<=voicePlan.first||bounds[bounds.length-2]>=voicePlan.last))throw Error('Граница должна находиться внутри звучащей части записи.');stop();voicePlan.bounds=bounds;voicePlan.tracks=tracksFromPhrases(voicePlan.groups,bounds,voicePlan.first,voicePlan.last);direct();$('pauseStatus').textContent='Границы сохранены.'}catch(e){$('pauseStatus').textContent=e.message}};
 $('voice').onclick=async()=>{
  const url=$('worker').value.trim().replace(/\/+$/,''),script=$('script').value,voice=$('voiceName').value;if(!url||!script.trim()){$('voiceStatus').textContent='Укажите адрес воркера и введите сценарий.';return}
  stop();direct();if(!scenes.length){$('voiceStatus').textContent=planError||'Нет сцен для озвучки.';return}
@@ -617,13 +607,13 @@ $('voice').onclick=async()=>{
  try{audioCtx??=new AudioContext();await audioCtx.resume();$('voiceStatus').textContent='Создаю общую озвучку сценария…';
   const response=await fetch(url+'/tts',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({text:value,voice})}),data=await response.json();if(!response.ok)throw Error(data.error||'HTTP '+response.status);if(!data.audio||Number(data.sampleRate||24000)!==24000)throw Error('Воркер вернул неподдерживаемый формат озвучки.');
   const raw=atob(data.audio);if(!raw.length||raw.length%2)throw Error('Пустое или повреждённое аудио.');const buffer=audioCtx.createBuffer(1,raw.length/2,24000),channel=buffer.getChannelData(0);for(let i=0;i<channel.length;i++){let v=raw.charCodeAt(i*2)|(raw.charCodeAt(i*2+1)<<8);if(v>=32768)v-=65536;channel[i]=v/32768}
-  $('voiceStatus').textContent='Определяю время каждого слова…';const ar=await fetch(url+'/align',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({audio:data.audio,text:value})}),alignment=await ar.json();if(!ar.ok)throw Error(alignment.error||'HTTP '+ar.status);const words=verifyAlignment(value,alignment.words,buffer.duration),tracks=distributeVoiceWords(groups,words,buffer.duration);
+  $('voiceStatus').textContent='Ищу паузы между фразами…';const timing=phraseBoundaries(buffer,groups),tracks=tracksFromPhrases(groups,timing.bounds,timing.first,timing.last);
   if(script!==$('script').value||voice!==$('voiceName').value||signature!==JSON.stringify(scenes.map(s=>s.parts)))throw Error('Сценарий, голос или разбивка изменились во время создания озвучки.');
-  voicePlan={signature,tracks,buffer};direct();showPosition(0);$('voiceStatus').textContent=words.approximate?'Озвучка готова: часть меток восстановлена приблизительно. Проверьте синхронизацию на слух.':'Общая озвучка и метки готовы. Проверьте синхронизацию при просмотре.';
- }catch(e){voicePlan=null;direct();$('voiceStatus').textContent='Не удалось создать озвучку с метками: '+e.message+' Проверьте воркер и попробуйте снова.'}
+  voicePlan={signature,tracks,buffer,groups,...timing};direct();showPosition(0);showPauseEditor();$('voiceStatus').textContent=(timing.approximate?'Паузы найдены не для всех фраз; некоторые границы рассчитаны приблизительно. ':'Границы фраз подобраны по паузам. ')+'Слова внутри фраз распределяются приблизительно. Проверьте ролик и при необходимости исправьте границы.';
+ }catch(e){voicePlan=null;$('pausePanel').hidden=true;direct();$('voiceStatus').textContent='Не удалось создать озвучку: '+e.message+' Проверьте воркер и попробуйте снова.'}
  finally{$('voice').disabled=false}
 };
-$('voiceName').onchange=()=>{stop();voicePlan=null;direct();$('voiceStatus').textContent='Голос изменён — создайте озвучку заново.'};
+$('voiceName').onchange=()=>{stop();voicePlan=null;$('pausePanel').hidden=true;direct();$('voiceStatus').textContent='Голос изменён — создайте озвучку заново.'};
 $('analyze').onclick=async()=>{$('analyze').disabled=true;stop();$('msg').textContent='Анализирую смысл сценария…';try{const n=await analyzeScript();$('msg').textContent=`Анимации подобраны для ${n} сцен. Проверьте план и при необходимости измените выбор вручную.`}catch(e){$('msg').textContent='Анализ недоступен: '+e.message+' Используется упрощённый подбор.'}finally{$('analyze').disabled=false}};
 $('ai').onclick=async()=>{
   const url=$('worker').value.trim().replace(/\/+$/,''),prompt=$('topic').value.trim();

@@ -15,9 +15,12 @@ button:disabled{opacity:.5}.row{display:flex;gap:8px}.row>*{flex:1;min-width:0}
 canvas{width:100%;max-height:82vh;object-fit:contain;border-radius:14px;background:#000}
 #plan,#msg{white-space:pre-line;opacity:.8;line-height:1.6}h1{font-size:22px;margin:0 0 6px}
 [hidden]{display:none!important}.topnav{max-width:960px;margin:20px auto 0;padding:0 20px;display:flex;gap:8px}.topnav button{width:auto}button[aria-current],.cats button.on{background:var(--acc);color:var(--bg)}.lib{grid-column:1/-1;display:grid;grid-template-columns:1fr minmax(230px,340px);gap:24px}.panel{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:20px}.cats{display:flex;gap:8px;flex-wrap:wrap}.cats button{width:auto}#grid{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:10px}#grid button{text-align:left;min-height:65px}#grid button.on{border:2px solid var(--acc)}@media(max-width:720px){.lib{grid-template-columns:1fr}}
+.chk{display:flex;align-items:center;gap:10px;cursor:pointer;background:var(--card);border:1px solid var(--line);border-radius:8px;padding:10px;margin:8px 0;font-weight:600}
+.chk input[type=checkbox]{width:18px;height:18px;margin:0;padding:0;accent-color:var(--acc);flex:0 0 auto}
 </style></head><body><nav class="topnav"><button id="editorTab" aria-current="page">Редактор</button><button id="libraryTab">Библиотека анимаций</button></nav><main id="editor">
 <section>
 <h1>Режиссёр</h1>
+<p style="opacity:.7;margin:0 0 10px">Сценарий можно написать вручную — ИИ не обязателен. Отметьте «Без ИИ», чтобы скрыть воркер и озвучку.</p>
 <label for="script">Сценарий: одна строка — одна сцена</label>
 <textarea id="script">Вы сидите в [кафе] и ловите Wi-Fi?
 А кто ещё видит ваши [данные]?
@@ -32,15 +35,23 @@ canvas{width:100%;max-height:82vh;object-fit:contain;border-radius:14px;backgrou
 <div><label for="pal">Палитра</label><select id="pal"><option value="88">Зелёная</option><option value="215">Синяя</option><option value="268">Фиолетовая</option><option value="24">Оранжевая</option></select></div></div>
 <label for="logo">Логотип (PNG без фона)</label><input id="logo" type="file" accept="image/*">
 <label for="pics">Картинки объектов и скриншоты (PNG, можно несколько)</label><input id="pics" type="file" accept="image/*" multiple>
+
+<label class="chk"><input type="checkbox" id="noai"> Работать без ИИ (скрыть воркер и озвучку)</label>
+<p id="noaiHint" style="opacity:.8;margin:0 0 6px"></p>
+
+<div id="aiSection">
 <label for="worker">Адрес вашего воркера и тема, если сценарий пишет Gemini</label>
 <input id="worker" value="https://video-radar-api.bahmetevdanil2005.workers.dev"><input id="topic" placeholder="Тема ролика" aria-label="Тема ролика">
 <button id="ai">Написать сценарий</button>
-<div class="row"><button id="voice">Создать озвучку</button><select id="voiceName" aria-label="Голос"><option>Kore</option><option>Charon</option><option>Aoede</option><option>Fenrir</option><option>Puck</option></select></div><p id="voiceStatus">Озвучка не создана</p><p id="plan"></p>
+<div class="row"><button id="voice">Создать озвучку</button><select id="voiceName" aria-label="Голос"><option>Kore</option><option>Charon</option><option>Aoede</option><option>Fenrir</option><option>Puck</option></select></div><p id="voiceStatus">Озвучка не создана</p>
+</div>
+<p id="plan"></p>
 </section>
 <section>
 <canvas id="cv" width="720" height="1280"></canvas>
 <input id="seek" type="range" min="0" max="1000" value="0" aria-label="Время">
 <div class="row"><button id="play">Смотреть</button><button id="rec" class="main">Скачать видео</button></div>
+<label class="chk"><input type="checkbox" id="silent"> Сохранить видео без звука</label>
 <p id="msg"></p>
 </section>
 </main>
@@ -100,7 +111,6 @@ function bg(c,t,dark){
     const q=c.createRadialGradient(x,y,0,x,y,r),l=dark?22+i*3:62+i*4;
     q.addColorStop(0,col(75,l,.85));q.addColorStop(1,col(75,l,0));c.fillStyle=q;c.fillRect(0,0,W,H);
   });
-  
 }
 function item(c,x,y,sc,al,blur,fn,rot=0){
   if(al<=.01||sc<=.01)return;
@@ -108,6 +118,9 @@ function item(c,x,y,sc,al,blur,fn,rot=0){
   if(blur>.6)c.filter=`blur(${blur}px)`;fn(c);c.restore();
 }
 function label(c,text,x,y,size,color){c.font=font(size);c.fillStyle=color;c.textAlign='center';c.textBaseline='middle';c.fillText(text,x,y)}
+/* автофит: возвращает размер, при котором текст влезает в maxW */
+function fitSize(c,text,size,maxW){c.font=font(size);const w=c.measureText(text).width;return w>maxW?size*maxW/w:size}
+function fitLabel(c,text,x,y,size,color,maxW){const s=maxW?fitSize(c,text,size,maxW):size;c.font=font(s);c.fillStyle=color;c.textAlign='center';c.textBaseline='middle';c.fillText(text,x,y);return s}
 function tokens(line){
   const out=[];let acc=false;
   line.split(/\s+/).forEach(w=>{if(w.includes('['))acc=true;const word=w.replace(/[\[\]]/g,'');if(word)out.push({word,acc});if(w.includes(']'))acc=false});
@@ -319,7 +332,10 @@ function compose(c,s,u,mode){
       if(mode==='typewriter')al=u>.1+index*.16?out:0;
       if(mode==='subFollow'||mode==='subFocus'){const t=Math.max(.2,Math.min(.5,(s.d-.5)/parts.length)),on=Math.min(parts.length-1,Math.floor(u/t));al=(mode==='subFocus'?index===on:index<=on)?out:0}
       const fy=mode==='subFocus'?640:y,fx=mode==='subFocus'?360:x+k.w*fit/2;
-      item(c,fx+dx,fy+dy,sc,al,blur,c=>{if(mode==='wipe'){c.beginPath();c.rect(-k.w/2-20,-size,(k.w+40)*p,size*2);c.clip()}label(c,k.word,0,0,size,ink)},rot);
+      /* автофит слова под доступную ширину */
+      const maxWordW=mode==='subColumns'||mode==='subVertical'?max-16:640;
+      const wsize=Math.min(size,maxWordW/Math.max(1,k.w)*size);
+      item(c,fx+dx,fy+dy,sc,al,blur,c=>{if(mode==='wipe'){c.beginPath();c.rect(-k.w/2-20,-size,(k.w+40)*p,size*2);c.clip()}label(c,k.word,0,0,Math.min(size,wsize),ink)},rot);
       x+=(k.w+gap)*fit;index++;
     });
   });c.restore();
@@ -442,7 +458,7 @@ animationGroups['Акцент текста']=Object.keys(AC);
 
 /* инфографика: данные из строки «Заголовок: Пн 20, Вт 45». Без чисел значения не выдумываются */
 (()=>{
-const txt=(c,t,x,y,size,color,max=560,align='center')=>{c.font=font(size);c.fillStyle=color;c.textAlign=align;c.textBaseline='middle';c.fillText(t,x,y,max)};
+const txt=(c,t,x,y,size,color,max=560,align='center')=>{c.font=font(size);c.fillStyle=color;c.textAlign=align;c.textBaseline='middle';const s=fitSize(c,t,size,max);c.font=font(s);c.fillText(t,x,y,max)};
 const tone=i=>col(85,[60,46,72,36,54,66][i%6]);
 const rr=(c,x,y,w,h,r,f)=>{if(w<=0||h<=0)return;c.fillStyle=f;c.beginPath();c.roundRect(x,y,w,h,r);c.fill()};
 const dot=(c,x,y,r,f)=>{if(r<=0)return;c.fillStyle=f;c.beginPath();c.arc(x,y,r,0,7);c.fill()};
@@ -559,29 +575,52 @@ function sound(ac,out){
 let raf=0,stopSound=null,rec=null,ac=null;
 function stop(){cancelAnimationFrame(raf);raf=0;stopSound?.();voiceNodes.forEach(n=>n.stop());voiceNodes=[];stopSound=null;if(rec?.state==='recording')rec.stop();$('play').textContent='Смотреть'}
 async function run(record){
-  stop();direct();await document.fonts.load(font(80));
-  ac??=new AudioContext();await ac.resume();
-  const bus=ac.createGain();bus.connect(ac.destination);
+  stop();selected='run';pvRaf=0;
+  const lines=$('script').value.split('\n').map(s=>s.trim()).filter(Boolean).slice(0,16);
+  if(!run._lines||run._lines.length!==lines.length){choices=[];bgs=[];trs=[]}
+  run._lines=lines;
+  direct();await document.fonts.load(font(80));
+  const silent=!!$('silent')?.checked;
+  let bus=null;
+  if(!silent){ac??=new AudioContext();await ac.resume();bus=ac.createGain();bus.connect(ac.destination)}
   if(record){
-    const dest=ac.createMediaStreamDestination();bus.connect(dest);
-    const stream=$('cv').captureStream(30);stream.addTrack(dest.stream.getAudioTracks()[0]);
-    const type=['video/mp4;codecs=avc1,mp4a.40.2','video/webm;codecs=vp9,opus','video/webm'].find(t=>MediaRecorder.isTypeSupported(t));
+    const stream=$('cv').captureStream(30);
+    if(!silent){const dest=ac.createMediaStreamDestination();bus.connect(dest);stream.addTrack(dest.stream.getAudioTracks()[0])}
+    const types=silent
+      ?['video/webm;codecs=vp9','video/webm;codecs=vp8','video/webm']
+      :['video/mp4;codecs=avc1,mp4a.40.2','video/webm;codecs=vp9,opus','video/webm'];
+    const type=types.find(t=>MediaRecorder.isTypeSupported(t));
     const chunks=[],r=rec=new MediaRecorder(stream,{mimeType:type,videoBitsPerSecond:8e6});
     r.ondataavailable=e=>chunks.push(e.data);
     r.onstop=()=>{$('rec').disabled=false;if(!r.done){$('msg').textContent='Запись остановлена, файл не сохранён.';return}
-      const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(chunks,{type}));a.download='video.'+(type.includes('mp4')?'mp4':'webm');a.click();$('msg').textContent='Видео сохранено.'};
-    draw(0);r.start();$('rec').disabled=true;$('msg').textContent='Идёт запись. Не переключайте вкладку.';
+      const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(chunks,{type}));a.download='video.'+(type.includes('mp4')?'mp4':'webm');a.click();$('msg').textContent=silent?'Видео сохранено (без звука).':'Видео сохранено.'};
+    draw(0);r.start();$('rec').disabled=true;$('msg').textContent=(silent?'Идёт запись без звука. ':'Идёт запись. ')+'Не переключайте вкладку.';
   }
-  stopSound=sound(ac,bus);
-  if(voiceScript===$('script').value&&voices.length===scenes.length)voiceNodes=voices.map((b,i)=>{const n=ac.createBufferSource();n.buffer=b;n.connect(bus);n.start(ac.currentTime+.05+scenes[i].a);return n});$('play').textContent='Стоп';
+  if(!silent){
+    stopSound=sound(ac,bus);
+    if(voiceScript===$('script').value&&voices.length===scenes.length)voiceNodes=voices.map((b,i)=>{const n=ac.createBufferSource();n.buffer=b;n.connect(bus);n.start(ac.currentTime+.05+scenes[i].a);return n});
+  }
+  $('play').textContent='Стоп';
   const t0=performance.now();
   (function tick(){const t=(performance.now()-t0)/1000;draw(Math.min(t,dur-.001));$('seek').value=t/dur*1000;
     if(t<dur)raf=requestAnimationFrame(tick);else{if(record)rec.done=true;stop()}})();
 }
+$('noai').onchange=()=>{
+  const on=$('noai').checked;
+  $('aiSection').hidden=on;
+  $('noaiHint').textContent=on?'Локально: сценарий → анимация → скачать видео. Воркер не используется.':'';
+};
+$('silent').onchange=()=>{
+  if(!raf)$('msg').textContent=$('silent').checked?'Видео будет записано без аудиодорожки.':'';
+};
 $('play').onclick=()=>raf?stop():run(false);
 $('rec').onclick=()=>run(true).catch(e=>{$('rec').disabled=false;$('msg').textContent='Не удалось записать: '+e.message+'. Откройте файл в свежем Chrome.'});
 $('seek').oninput=()=>{stop();draw(+$('seek').value/1000*(dur-.001))};
-['script','brand','contact','sec','pal'].forEach(id=>$(id).oninput=()=>{stop();direct()});
+['script','brand','contact','sec','pal'].forEach(id=>$(id).oninput=()=>{
+  stop();
+  if(id==='script'){choices=[];bgs=[];trs=[];run._lines=null}
+  direct();
+});
 
 const load=f=>new Promise((ok,no)=>{const i=new Image();i.onload=()=>ok(i);i.onerror=no;i.src=URL.createObjectURL(f)});
 $('logo').onchange=async e=>{if(e.target.files[0])logo=await load(e.target.files[0]);stop();direct()};

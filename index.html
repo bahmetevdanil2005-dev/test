@@ -14,7 +14,7 @@ textarea{min-height:170px;line-height:1.5}button{cursor:pointer;margin-top:10px}
 button:disabled{opacity:.5}.row{display:flex;gap:8px}.row>*{flex:1;min-width:0}
 canvas{width:100%;max-height:82vh;object-fit:contain;border-radius:14px;background:#000}
 #plan,#msg{white-space:pre-line;opacity:.8;line-height:1.6}h1{font-size:22px;margin:0 0 6px}
-[hidden]{display:none!important}.topnav{max-width:960px;margin:20px auto 0;padding:0 20px;display:flex;gap:8px}.topnav button{width:auto}button[aria-current],.cats button.on{background:var(--acc);color:var(--bg)}.lib{grid-column:1/-1;display:grid;grid-template-columns:1fr minmax(230px,340px);gap:24px}.panel{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:20px}.cats{display:flex;gap:8px;flex-wrap:wrap}.cats button{width:auto}#grid{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:10px}#grid button{text-align:left;min-height:65px}#grid button.on{border:2px solid var(--acc)}@media(max-width:720px){.lib{grid-template-columns:1fr}}
+[hidden]{display:none!important}.topnav{max-width:960px;margin:20px auto 0;padding:0 20px;display:flex;gap:8px}.topnav button{width:auto}button[aria-current],.cats button.on{background:var(--acc);color:var(--bg)}.lib{grid-column:1/-1;display:block}.panel{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:20px}.cats{display:flex;gap:8px;flex-wrap:wrap}.cats button{width:auto}#grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(138px,1fr));gap:14px;margin-top:16px}.preview-card{display:flex;flex-direction:column;overflow:hidden;padding:0;text-align:left;min-width:0;margin:0;border:1px solid var(--line);border-radius:12px;background:var(--card)}.preview-card.on{outline:2px solid var(--acc);outline-offset:2px}.preview-card canvas{display:block;width:100%;height:auto;aspect-ratio:9/16;max-height:none;object-fit:cover;border-radius:0;background:#fff}.preview-card .card-copy{display:flex;flex-direction:column;gap:6px;padding:10px;line-height:1.35}.preview-card .card-title{font-size:13px;font-weight:800}.preview-card .card-hint{font-size:11px;opacity:.7}.library-help{line-height:1.5;opacity:.75}@media(max-width:480px){#grid{grid-template-columns:repeat(2,minmax(0,1fr))}}@media(max-width:720px){.lib{grid-template-columns:1fr}}
 </style></head><body><nav class="topnav"><button id="editorTab" aria-current="page">Редактор</button><button id="libraryTab">Библиотека анимаций</button></nav><main id="editor">
 <section>
 <h1>Режиссёр</h1>
@@ -38,7 +38,7 @@ canvas{width:100%;max-height:82vh;object-fit:contain;border-radius:14px;backgrou
 <p id="msg"></p>
 </section>
 </main>
-<main id="libraryPage" hidden><div class="lib"><section class="panel"><h1>Библиотека анимаций</h1><div class="cats" id="cats"></div><div class="cats" id="groups"></div><div id="grid"></div><h2>Применить к сцене</h2><select id="sceneChoice" aria-label="Строка сценария"></select><button class="main" id="apply">Применить выбранную анимацию</button><button id="reset">Сбросить этот тип настройки</button><p id="applyStatus" role="status"></p></section><section class="panel"><h2 id="pvTitle">Предпросмотр</h2><canvas id="pv" width="720" height="1280"></canvas></section></div></main>
+<main id="libraryPage" hidden><div class="lib"><section class="panel"><h1>Библиотека анимаций</h1><p class="library-help">Нажмите на карточку, чтобы запустить предпросмотр. Одновременно воспроизводится только одна анимация.</p><div class="cats" id="cats"></div><div class="cats" id="groups"></div><div id="grid"></div><h2>Применить к сцене</h2><select id="sceneChoice" aria-label="Строка сценария"></select><button class="main" id="apply">Применить выбранную анимацию</button><button id="reset">Сбросить этот тип настройки</button><p id="applyStatus" role="status"></p></section></div></main>
 <script>
 const $=id=>document.getElementById(id),W=720,H=1280,g=$('cv').getContext('2d');
 const mk=()=>{const c=document.createElement('canvas');c.width=W;c.height=H;return c};
@@ -569,34 +569,52 @@ Object.entries(subtitleGroups).forEach(([category,ids],group)=>{
  const need=20-ids.length;for(let mode=0;mode<need;mode++){const id='subCat'+group+'_'+mode;animationNames[id]=categoryMotions[mode];T[id]=(c,s,u)=>categorySubtitle(c,s,u,group,mode);ids.push(id)}
 });
 animationGroups['Субтитры']=Object.values(subtitleGroups).flat();
-let selected='run',pvRaf=0,pvStart=0;
+let selected=null,pvRaf=0,pvStart=0,activeCard=null,previewObserver=null;
+const previewSurface=mk();
 const kind=id=>/^bg\d/.test(id)?'bg':id.startsWith('tr')?'tr':'type';
-function preview(id){
-  cancelAnimationFrame(pvRaf);selected=id;pvStart=performance.now();$('pvTitle').textContent=animationNames[id];
-  document.querySelectorAll('#grid button').forEach(b=>b.classList.toggle('on',b.dataset.id===id));
-  const sub=animationGroups['Субтитры'].includes(id),sample={preview:true,a:0,d:4,type:kind(id)==='type'?id:'words',line:id==='subPhrase'||sub?'Сильные идеи создают яркое движение каждый день':'Создавайте [яркие] видео',head:'Это просто',list:['быстро','ярко','красиво'],dark:!sub,white:sub,pic:pics[0]};
-  if(id==='object'&&!pics.length){const m=document.createElement('canvas');m.width=m.height=400;const c=m.getContext('2d');c.fillStyle=col(85,55);c.beginPath();c.roundRect(15,15,370,370,80);c.fill();c.fillStyle='#fff';c.font='bold 160px sans-serif';c.textAlign='center';c.fillText('✦',200,260);sample.pic=m}
-  if(id.startsWith('ig')||id==='stackCards'){sample.head='Пример данных';sample.line='Пример данных';sample.list=['Пн 25%','Вт 45%','Ср 70%','Чт 90%'];sample.d=5}
-  (function frame(now){if($('libraryPage').hidden)return;const t=Math.max(0,(now-pvStart)/1000),c=$('pv').getContext('2d');
-    if(kind(id)==='bg')BG[+id.slice(2)][2](c,t);
-    else if(kind(id)==='tr'){const q=t%2.6,k=sm((q-1)/.6),mv=id.slice(2);paint(A,{...sample,line:'Первая [сцена]'},q);paint(B,{...sample,line:'Следующая [сцена]',dark:false},Math.max(0,q-1));
-      c.drawImage(A,0,0);
-      if(mv==='left')c.drawImage(A,-k*W,0),c.drawImage(B,(1-k)*W,0);else if(mv==='up')c.drawImage(A,0,-k*H),c.drawImage(B,0,(1-k)*H);
-      else if(mv==='zoom'){c.save();c.translate(360,640);const z=k<.5?1+k:2-k;c.scale(z,z);c.drawImage(k<.5?A:B,-360,-640);c.restore()}
-      else{c.save();c.beginPath();c.arc(360,780,k*1400,0,7);c.clip();c.drawImage(B,0,0);c.restore()}}
-    else paint($('pv'),sample,t%sample.d);
-    pvRaf=requestAnimationFrame(frame)})(pvStart);
+function previewSample(id){
+ const sub=animationGroups['Субтитры'].includes(id),sample={preview:true,a:0,d:4,type:kind(id)==='type'?id:'words',line:sub?'Сильные идеи создают яркое движение каждый день':'Создавайте [яркие] видео',head:'Это просто',list:['быстро','ярко','красиво'],dark:!sub,white:sub,pic:pics[0]};
+ if(id==='object'&&!pics.length){const m=document.createElement('canvas');m.width=m.height=400;const c=m.getContext('2d');c.fillStyle=col(85,55);c.beginPath();c.roundRect(15,15,370,370,80);c.fill();c.fillStyle='#fff';c.font='bold 160px sans-serif';c.textAlign='center';c.fillText('✦',200,260);sample.pic=m}
+ if(id.startsWith('ig')||id==='stackCards'){sample.head='Пример данных';sample.line='Пример данных';sample.list=['Пн 25%','Вт 45%','Ср 70%','Чт 90%'];sample.d=5}return sample;
+}
+function renderPreview(id,t,sample){
+ const c=previewSurface.getContext('2d');c.clearRect(0,0,W,H);
+ if(kind(id)==='bg')BG[+id.slice(2)][2](c,t);
+ else if(kind(id)==='tr'){const q=t%2.6,k=sm((q-1)/.6),mv=id.slice(2);paint(A,{...sample,line:'Первая [сцена]'},q);paint(B,{...sample,line:'Следующая [сцена]',dark:false},Math.max(0,q-1));
+  c.drawImage(A,0,0);if(mv==='left')c.drawImage(A,-k*W,0),c.drawImage(B,(1-k)*W,0);else if(mv==='up')c.drawImage(A,0,-k*H),c.drawImage(B,0,(1-k)*H);
+  else if(mv==='zoom'){c.save();c.translate(360,640);const z=k<.5?1+k:2-k;c.scale(z,z);c.drawImage(k<.5?A:B,-360,-640);c.restore()}
+  else{c.save();c.beginPath();c.arc(360,780,k*1400,0,7);c.clip();c.drawImage(B,0,0);c.restore()}}
+ else paint(previewSurface,sample,t%sample.d);
+}
+function renderCard(card,id,t,sample){renderPreview(id,t,sample);const canvas=card.querySelector('canvas'),c=canvas.getContext('2d');c.clearRect(0,0,canvas.width,canvas.height);c.drawImage(previewSurface,0,0,canvas.width,canvas.height)}
+function stopPreview(){if(pvRaf)cancelAnimationFrame(pvRaf);pvRaf=0;if(activeCard){activeCard.querySelector('.card-hint').textContent='▶ Нажмите для просмотра';activeCard=null}}
+function preview(id,card){
+ if(activeCard===card){stopPreview();return}
+ stopPreview();selected=id;activeCard=card;pvStart=performance.now();
+ document.querySelectorAll('#grid button').forEach(b=>{const on=b===card;b.classList.toggle('on',on);b.setAttribute('aria-pressed',String(on))});
+ card.querySelector('.card-hint').textContent='❚❚ Остановить предпросмотр';const sample=previewSample(id);
+ (function frame(now){if($('libraryPage').hidden||activeCard!==card){stopPreview();return}renderCard(card,id,Math.max(0,(now-pvStart)/1000),sample);pvRaf=requestAnimationFrame(frame)})(pvStart);
 }
 function buttons(box,names,fn){$(box).replaceChildren(...names.map((n,i)=>{const b=document.createElement('button');b.textContent=n;b.onclick=()=>{[...$(box).children].forEach(x=>x.classList.toggle('on',x===b));fn(n,i)};return b}))}
-function show(ids){$('grid').replaceChildren(...ids.map(id=>{const b=document.createElement('button');b.dataset.id=id;b.textContent=animationNames[id]+' ▶';b.onclick=()=>preview(id);return b}));preview(ids[0])}
+function show(ids){
+ stopPreview();if(previewObserver)previewObserver.disconnect();selected=null;
+ const cards=ids.map(id=>{const b=document.createElement('button');b.type='button';b.className='preview-card';b.dataset.id=id;b.setAttribute('aria-pressed','false');
+  const canvas=document.createElement('canvas');canvas.width=144;canvas.height=256;canvas.setAttribute('aria-hidden','true');
+  const copy=document.createElement('span');copy.className='card-copy';const title=document.createElement('span');title.className='card-title';title.textContent=animationNames[id];const hint=document.createElement('span');hint.className='card-hint';hint.textContent='▶ Нажмите для просмотра';copy.append(title,hint);b.append(canvas,copy);b.onclick=()=>preview(id,b);return b});
+ $('grid').replaceChildren(...cards);
+ // Статичные кадры отрисовываем только для карточек рядом с областью просмотра.
+ if(typeof IntersectionObserver==='function'){previewObserver=new IntersectionObserver(entries=>entries.forEach(entry=>{if(!entry.isIntersecting)return;const card=entry.target;previewObserver.unobserve(card);if(card!==activeCard)renderCard(card,card.dataset.id,1.3,previewSample(card.dataset.id))}),{rootMargin:'200px'});cards.forEach(card=>previewObserver.observe(card))}
+ else cards.forEach(card=>renderCard(card,card.dataset.id,1.3,previewSample(card.dataset.id)));
+}
 function category(name){
   const bgGroup=i=>show([...Array(8).keys()].map(n=>'bg'+(i*8+n)));
   $('groups').replaceChildren();if(name==='Фоны'){buttons('groups',GROUPS.map(g=>g[0]),(n,i)=>bgGroup(i));bgGroup(0)}else if(name==='Субтитры'){const names=Object.keys(subtitleGroups);buttons('groups',names,n=>show(subtitleGroups[n]));$('groups').children[0]?.classList.add('on');show(subtitleGroups[names[0]])}else show(animationGroups[name]);
 }
 buttons('cats',Object.keys(animationGroups),category);
 $('libraryTab').onclick=()=>{stop();$('editor').hidden=true;$('libraryPage').hidden=false;$('libraryTab').setAttribute('aria-current','page');$('editorTab').removeAttribute('aria-current');category('Фоны')};
-$('editorTab').onclick=()=>{cancelAnimationFrame(pvRaf);$('libraryPage').hidden=true;$('editor').hidden=false;$('editorTab').setAttribute('aria-current','page');$('libraryTab').removeAttribute('aria-current');draw(+$('seek').value/1000*dur)};
+$('editorTab').onclick=()=>{stopPreview();if(previewObserver)previewObserver.disconnect();$('libraryPage').hidden=true;$('editor').hidden=false;$('editorTab').setAttribute('aria-current','page');$('libraryTab').removeAttribute('aria-current');draw(+$('seek').value/1000*dur)};
 function setChoice(value){
+  if(!selected){$('applyStatus').textContent='Сначала выберите карточку.';return}if(!scenes.length){$('applyStatus').textContent='Сначала добавьте сценарий в редакторе.';return}
   const i=+$('sceneChoice').value,k=kind(selected),previousChoice=choices[i];
   if(k==='bg')bgs[i]=value===null?undefined:+selected.slice(2);
   else if(k==='tr'||!animationGroups['Субтитры'].includes(selected)){$('applyStatus').textContent='Сейчас в видео используются только фоны и анимации субтитров.';return}

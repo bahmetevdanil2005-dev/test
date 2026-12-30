@@ -74,9 +74,9 @@ function direct(){
  });
  autoScenes.length=lines.length;const sel=$('sceneChoice'),old=sel.value;sel.replaceChildren(...lines.map((l,i)=>new Option(`${i+1}. ${l.replace(/[\[\]]/g,'').slice(0,50)}`,i)));if(+old<lines.length)sel.value=old||0;
  if(planError){scenes=[];dur=requested;$('plan').textContent=planError;g.fillStyle='#fff';g.fillRect(0,0,W,H);return}
- const count=scenes.reduce((n,s)=>n+s.styles.length,0),minTime=id=>id.startsWith('subArc')?4.2:id==='subBall'?2.9:id==='run'?2.9:2.4,minimum=scenes.reduce((sum,s)=>sum+s.styles.reduce((n,id)=>n+minTime(id),0),0);
+ const count=scenes.reduce((n,s)=>n+s.styles.length,0),minTime=(id,part)=>{const n=tokens(part).length;return id.startsWith('subArc')?1+2.5*Math.max(1,n-1):id==='subBall'||id==='run'?2.9+Math.max(0,n-2)*.4:2.4},minimum=scenes.reduce((sum,s)=>sum+s.styles.reduce((n,id,i)=>n+minTime(id,s.parts[i]),0),0);
  dur=Math.max(requested,minimum);const extra=count?(dur-minimum)/count:0;let t=0;
- scenes.forEach(s=>{s.a=t;s.segments=[];let local=0;s.styles.forEach(id=>{const d=minTime(id)+extra;s.segments.push({a:local,d,type:id});local+=d});s.d=local;t+=local});
+ scenes.forEach(s=>{s.a=t;s.segments=[];let local=0;s.styles.forEach((id,i)=>{const d=minTime(id,s.parts[i])+extra;s.segments.push({a:local,d,type:id});local+=d});s.d=local;t+=local});
  const note=minimum>requested?`Длительность увеличена до ${dur.toFixed(1)} с, чтобы анимации успевали завершиться.\n`:'';
  $('plan').textContent=scenes.length?note+scenes.map(s=>`${s.a.toFixed(1)} с: ${s.styles.map(id=>animationNames[id]||id).join(' → ')} · ${BG[s.background][0]}`).join('\n'):'Введите сценарий, чтобы собрать видео.';
  if(scenes.length)draw(+$('seek').value/1000*dur);else{g.fillStyle='#fff';g.fillRect(0,0,W,H)}
@@ -187,8 +187,8 @@ const T={
     if(u>1.2){const p=sm((u-1.2)/.8);cursor(c,740-230*p,1220-285*p,Math.sin(clamp((u-2)/.3)*Math.PI))}
   }
 };
-// Для монтажа длинная строка делится на последовательные подписи по два слова.
-function captionParts(line){const list=tokens(line),parts=[];for(let i=0;i<list.length;i+=2)parts.push(list.slice(i,i+2).map(k=>k.acc?'['+k.word+']':k.word).join(' '));return parts}
+// Для монтажа длинная строка делится на последовательные подписи по три слова.
+function captionParts(line){const list=tokens(line),parts=[];for(let i=0;i<list.length;i+=3)parts.push(list.slice(i,i+3).map(k=>k.acc?'['+k.word+']':k.word).join(' '));return parts}
 function activeSegment(s,u){const index=Math.max(0,s.segments.findLastIndex(segment=>u>=segment.a));return {index,segment:s.segments[index]}}
 function renderSceneText(c,s,u){
  const {index,segment}=activeSegment(s,u),local=Math.max(0,Math.min(segment.d-.001,u-segment.a)),part=s.parts[index].toLocaleUpperCase('ru-RU').replace(/[\[\]]/g,'');
@@ -198,15 +198,16 @@ function renderSceneText(c,s,u){
 // Повторяем координаты камеры текстовой нити для движения фона с параллаксом.
 function threadOffset(type,part,d,u){
  const n=part.replace(/[\[\]]/g,'').trim().split(/\s+/).filter(Boolean).length;if(n<2||!type.startsWith('subArc'))return {x:0,y:0};
- const seg=Math.min(3.2,Math.max(.35,(d-1)/Math.max(1,n-1))),cur=Math.min(n-1,Math.floor(Math.max(0,u)/seg)),k=cur<n-1?sm((u/seg-cur-.15)/.7):0;
+ const seg=Math.min(2.5,Math.max(.35,(d-1)/Math.max(1,n-1))),cur=Math.min(n-1,Math.floor(Math.max(0,u)/seg)),k=cur<n-1?sm((u/seg-cur-.15)/.7):0;
  if(type==='subArcCircle'){const step=Math.min(.75,6.283/n),R=Math.max(1100,n*850/6.283),a=-1.5708+(cur+k)*step;return {x:R*Math.cos(a)-R*Math.cos(-1.5708),y:R*Math.sin(a)-R*Math.sin(-1.5708)}}
  if(type==='subArcDown')return {x:0,y:(cur+k)*850};const sign=type==='subArcLeft'?-1:1,height=type==='subArcLeft'?360:-260;return {x:(cur+k)*1300*sign,y:(cur%2)*height+(cur<n-1?((cur+1)%2-cur%2)*height*k:0)};
 }
-function backgroundMotion(s,u){let x=0,y=0;for(let i=0;i<s.segments.length;i++){const part=s.segments[i];if(u<part.a)break;const offset=threadOffset(part.type,s.parts[i],part.d,Math.min(part.d,Math.max(0,u-part.a)));x+=offset.x*.35;y+=offset.y*.35}return {x:Math.max(-W*.65,Math.min(W*.65,x)),y:Math.max(-H*.65,Math.min(H*.65,y))}}
+function backgroundMotion(s,u){let x=0,y=0;for(let i=0;i<s.segments.length;i++){const part=s.segments[i];if(u<part.a)break;const offset=threadOffset(part.type,s.parts[i],part.d,Math.min(part.d,Math.max(0,u-part.a)));x+=offset.x*.35;y+=offset.y*.35}const limit=longThread(s)?1.35:.65;return {x:Math.max(-W*limit,Math.min(W*limit,x)),y:Math.max(-H*limit,Math.min(H*limit,y))}}
+function longThread(s){return s.segments.some((segment,i)=>segment.type.startsWith('subArc')&&tokens(s.parts[i]).length>2)}
 function paint(cv,s,u){
  const c=cv.getContext('2d');c.save();
  if(s.white)fill(c,'#fff');else if(s.background!==undefined){
-  const threadScene=!s.preview&&s.segments?.some(segment=>segment.type.startsWith('subArc'));if(threadScene){const offset=backgroundMotion(s,u);c.save();c.translate(W/2-offset.x,H/2-offset.y);c.scale(2.6,2.6);c.translate(-W/2,-H/2);BG[s.background][2](c,s.a+u);c.restore()}else BG[s.background][2](c,s.a+u);
+  const threadScene=!s.preview&&s.segments?.some(segment=>segment.type.startsWith('subArc'));if(threadScene){const offset=backgroundMotion(s,u);c.save();c.translate(W/2-offset.x,H/2-offset.y);const scale=longThread(s)?3.8:2.6;c.scale(scale,scale);c.translate(-W/2,-H/2);BG[s.background][2](c,s.a+u);c.restore()}else BG[s.background][2](c,s.a+u);
  }else bg(c,s.a+u,s.dark);
  const z=1+Math.max(0,u)*.012;c.translate(360,640);c.scale(z,z);c.translate(-360,-640);
  if(s.preview){const sample=animationGroups['Субтитры'].includes(s.type)?{...s,line:s.line.toLocaleUpperCase('ru-RU')}:s;T[s.type](c,sample,Math.max(0,u))}else renderSceneText(c,s,Math.max(0,u));c.restore();
@@ -285,7 +286,7 @@ function thread(c,s,u,mode){
   c.font=font(120);const half=w.map(x=>Math.min(540,c.measureText(x).width)/2);
   const circle=mode==='subArcCircle',step=Math.min(.75,6.283/n),R=Math.max(1100,n*850/6.283),ang=i=>-1.5708+i*step;
   const P=w.map((_,i)=>circle?{x:R*Math.cos(ang(i)),y:R*Math.sin(ang(i))}:mode==='subArcDown'?{x:0,y:i*850}:{x:i*1300*(mode==='subArcLeft'?-1:1),y:(i%2)*(mode==='subArcLeft'?360:-260)});
-  const seg=Math.min(3.2,Math.max(.35,(s.d-1)/Math.max(1,n-1))),cur=Math.min(n-1,Math.floor(Math.max(0,u)/seg)),k=cur<n-1?sm((u/seg-cur-.15)/.7):0;
+  const seg=Math.min(2.5,Math.max(.35,(s.d-1)/Math.max(1,n-1))),cur=Math.min(n-1,Math.floor(Math.max(0,u)/seg)),k=cur<n-1?sm((u/seg-cur-.15)/.7):0;
   const curve=i=>{const a=P[i],b=P[i+1];
     if(mode==='subArcDown')return[a.x,a.y+90,a.x,a.y+310,b.x,b.y-310,b.x,b.y-90];
     const dx=b.x-a.x;
@@ -446,7 +447,7 @@ const previewSurface=mk();
 const kind=id=>/^bg\d/.test(id)?'bg':id.startsWith('tr')?'tr':'type';
 function previewSample(id){
  const sub=animationGroups['Субтитры'].includes(id),sample={preview:true,a:0,d:4,type:kind(id)==='type'?id:'words',line:sub?'Сильные идеи создают яркое движение каждый день':'Создавайте [яркие] видео',head:'Это просто',list:['быстро','ярко','красиво'],dark:!sub,white:sub,pic:pics[0]};
- if(['run','subBall','subArcRight','subArcLeft','subArcDown','subArcCircle'].includes(id)){sample.line='ЯРКИЕ ИДЕИ ВДОХНОВЛЯЮТ';sample.d=id==='run'?3.1:id==='subBall'?3.5:7.4}
+ if(['run','subBall','subArcRight','subArcLeft','subArcDown','subArcCircle'].includes(id)){sample.line='ЯРКИЕ ИДЕИ ВДОХНОВЛЯЮТ';sample.d=id==='run'?3.1:id==='subBall'?3.5:6}
  if(id==='object'&&!pics.length){const m=document.createElement('canvas');m.width=m.height=400;const c=m.getContext('2d');c.fillStyle=col(85,55);c.beginPath();c.roundRect(15,15,370,370,80);c.fill();c.fillStyle='#fff';c.font='bold 160px sans-serif';c.textAlign='center';c.fillText('✦',200,260);sample.pic=m}
  if(id.startsWith('ig')||id==='stackCards'){sample.head='Пример данных';sample.line='Пример данных';sample.list=['Пн 25%','Вт 45%','Ср 70%','Чт 90%'];sample.d=5}return sample;
 }

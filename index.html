@@ -316,16 +316,17 @@ function bouncingBall(c,s,u,stair){
   c.font=font(86);let x=0;
   const list=w.map((word,i)=>{const wd=c.measureText(word).width,o={word,w:wd,x:x+wd/2,y:i*stair};x+=wd+80;return o});
   const step=Math.min(.68,Math.max(.4,(s.d-.8)/n)),land=i=>.4+i*step;
-  const pos=t=>{if(t<land(0))return[list[0].x,list[0].y-95-430*(1-clamp(t/.4)**2)];
-    const i=Math.min(n-1,Math.floor((t-land(0))/step)),f=clamp((t-land(i))/step),a=list[i],b=list[i+1],q=t-land(i);
+  const pos=t=>{if(t<land(0))return[list[0].x,list[0].y-95-(stair?180*(1-sm(t/.4)):430*(1-clamp(t/.4)**2))];
+    const i=Math.min(n-1,Math.floor((t-land(0))/step)),raw=clamp((t-land(i))/step),f=stair?sm(raw):raw,a=list[i],b=list[i+1],q=t-land(i);
     return[b?a.x+(b.x-a.x)*f:a.x,(b?a.y+(b.y-a.y)*f:a.y)-95-(b?210*4*f*(1-f):40*Math.abs(Math.sin(q*7))*Math.exp(-q*3))]};
   const[bx,by]=pos(u),prev=pos(u-.02),speed=Math.hypot(bx-prev[0],by-prev[1])/.02;
-  c.save();c.translate(360-bx,680-(stair?by+95:0));c.textAlign='left';c.textBaseline='middle';c.fillStyle=inkOf(s);
+  let cameraY=0;if(stair&&u>=land(0)){const i=Math.min(n-1,Math.floor((u-land(0))/step)),a=list[i],b=list[i+1],f=sm((u-land(i))/step);cameraY=b?a.y+(b.y-a.y)*f:a.y}
+  c.save();c.translate(360-bx,680-cameraY);c.textAlign='left';c.textBaseline='middle';c.fillStyle=inkOf(s);
   list.forEach((o,i)=>{const q=u-land(i);if(q<0)return;let lx=o.x-o.w/2;
     [...o.word].forEach((ch,j)=>{const t=q-Math.abs(j-(o.word.length-1)/2)*.028,p=eo(t/.26);
       if(t>0){c.save();c.globalAlpha*=p;c.translate(lx,o.y+(1-back(t/.34))*46);c.fillText(ch,0,0);c.restore()}
       lx+=c.measureText(ch).width})});
-  const tail=.075*clamp((speed-140)/500),gradient=c.createLinearGradient(bx-35,by-35,bx+35,by+35);
+  const tail=.075*clamp((speed-140)/500)*(stair?sm((u-land(0)-.1)/.18):1),gradient=c.createLinearGradient(bx-35,by-35,bx+35,by+35);
   gradient.addColorStop(0,col(95,78));gradient.addColorStop(.55,col(90,55));gradient.addColorStop(1,col(85,33));c.strokeStyle=gradient;c.lineCap=c.lineJoin='round';c.lineWidth=48-200*tail;c.beginPath();
   for(let k=0;k<=10;k++){const p=pos(u-tail*(1-k/10));k?c.lineTo(...p):c.moveTo(...p)}
   c.lineTo(bx+.1,by);c.stroke();c.restore();

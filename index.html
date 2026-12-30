@@ -92,7 +92,7 @@ function direct(){
  const signature=JSON.stringify(scenes.map(s=>s.parts)),voiced=!!voicePlan&&voicePlan.signature===signature;
  if(voicePlan&&!voiced){voicePlan=null;$('pausePanel').hidden=true;$('wordPanel').hidden=true;$('voiceStatus').textContent='Сценарий или разбивка изменились — создайте озвучку заново.'}
  dur=voiced?0:Math.max(requested,minimum);const extra=!voiced&&count?(dur-minimum)/count:0;let t=0;
- scenes.forEach((s,sceneIndex)=>{s.a=t;s.segments=[];let local=0;s.styles.forEach((id,i)=>{const voice=voiced?voicePlan.tracks[sceneIndex][i]:null,d=voice?(id.startsWith('subArc')||id.startsWith('subBall')?Math.max(voice.end-voice.start,minTime(id,s.parts[i]),voice.words.at(-1).start+.9):voice.end-voice.start):minTime(id,s.parts[i])+extra;s.segments.push({a:local,d,type:id,voice});local+=d});s.d=local;t+=local});if(voiced)dur=t;
+ scenes.forEach((s,sceneIndex)=>{s.a=t;s.segments=[];let local=0;s.styles.forEach((id,i)=>{const voice=voiced?voicePlan.tracks[sceneIndex][i]:null,d=voice?((id.startsWith('subArc')||id.startsWith('subBall')||id==='run')?Math.max(voice.end-voice.start,minTime(id,s.parts[i])):accentPool.includes(id)?Math.max(voice.end-voice.start,voice.words[0].start+minTime(id,s.parts[i])):voice.end-voice.start):minTime(id,s.parts[i])+extra;s.segments.push({a:local,d,type:id,voice});local+=d});s.d=local;t+=local});if(voiced)dur=t;
  const note=!voiced&&minimum>requested?`Длительность увеличена до ${dur.toFixed(1)} с, чтобы анимации успевали завершиться.\n`:'';
  $('plan').textContent=scenes.length?note+scenes.map(s=>`${s.a.toFixed(1)} с: ${s.styles.map(id=>animationNames[id]||id).join(' → ')} · ${BG[s.background][0]}`).join('\n'):'Введите сценарий, чтобы собрать видео.';
  if(scenes.length)draw(+$('seek').value/1000*dur);else{g.fillStyle='#fff';g.fillRect(0,0,W,H)}
@@ -226,7 +226,7 @@ function renderSceneText(c,s,u){
  const isAccent=animationGroups['Акцент текста'].includes(segment.type);c.save();c.globalAlpha*=(isAccent?1:sm(local/.12))*sm((segment.d-local)/.12);
  const rate=animationRate(segment.type),voice=segment.voice;
  if(voice&&segment.type==='subWord'){const words=part.split(/\s+/),units=captionUnits(words),unitIndex=units.findIndex((k,i)=>local>=voice.words[k.start].start&&local<(i+1<units.length?voice.words[units[i+1].start].start:voice.words[k.end].end));if(unitIndex>=0){const unit=units[unitIndex],start=voice.words[unit.start].start,end=unitIndex+1<units.length?voice.words[units[unitIndex+1].start].start:voice.words[unit.end].end,span=end-start,fade=Math.min(.07,span*.2),alpha=span<.22?1:sm((local-start)/fade);c.font=font(112);const fit=Math.min(1,600/Math.max(1,c.measureText(unit.text).width));item(c,360,640+8*(1-alpha),fit,alpha,0,ctx=>label(ctx,unit.text,0,0,112,s.dark?'#fff':'#111'))}}
- else if(voice&&voice.words.length>1){const mapped=syncAnimationTime(segment,local,part);T[segment.type](c,{...s,type:segment.type,line:part,d:segment.d*rate,voiceSynced:true},mapped)}
+ else if(voice&&voice.words.length>1){const fixed=segment.type.startsWith('subArc')||segment.type.startsWith('subBall')||segment.type==='run',mapped=fixed?local*rate:syncAnimationTime(segment,local,part);T[segment.type](c,{...s,type:segment.type,line:part,d:segment.d*rate,voiceSynced:!fixed},mapped)}
  else if(!(isAccent&&voice&&(local<voice.words[0].start)))T[segment.type](c,{...s,type:segment.type,line:part,d:segment.d*rate,immediateAccent:isAccent},Math.max(0,local-(isAccent&&voice?voice.words[0].start:0))*rate);c.restore();
 }
 // Привязка ключевых моментов шаблона к проверенным меткам озвучки.
@@ -244,7 +244,7 @@ function threadOffset(type,part,d,u){
  if(type==='subArcCircle'){const step=Math.min(.75,6.283/n),R=Math.max(1100,n*850/6.283),a=-1.5708+(cur+k)*step;return {x:R*Math.cos(a)-R*Math.cos(-1.5708),y:R*Math.sin(a)-R*Math.sin(-1.5708)}}
  if(type==='subArcDown')return {x:0,y:(cur+k)*850};const sign=type==='subArcLeft'?-1:1,height=type==='subArcLeft'?360:-260;return {x:(cur+k)*1300*sign,y:(cur%2)*height+(cur<n-1?((cur+1)%2-cur%2)*height*k:0)};
 }
-function backgroundMotion(s,u){let x=0,y=0;for(let i=0;i<s.segments.length;i++){const part=s.segments[i];if(u<part.a)break;const rate=animationRate(part.type),offset=threadOffset(part.type,s.parts[i],part.d*rate,part.voice?syncAnimationTime(part,Math.min(part.d,Math.max(0,u-part.a)),s.parts[i]):Math.min(part.d,Math.max(0,u-part.a))*rate);const parallax=.35/Math.max(1,(tokens(s.parts[i]).length-1)/2);x+=offset.x*parallax;y+=offset.y*parallax}const limit=longThread(s)?1.35:.65;return {x:Math.max(-W*limit,Math.min(W*limit,x)),y:Math.max(-H*limit,Math.min(H*limit,y))}}
+function backgroundMotion(s,u){let x=0,y=0;for(let i=0;i<s.segments.length;i++){const part=s.segments[i];if(u<part.a)break;const rate=animationRate(part.type),offset=threadOffset(part.type,s.parts[i],part.d*rate,Math.min(part.d,Math.max(0,u-part.a))*rate);const parallax=.35/Math.max(1,(tokens(s.parts[i]).length-1)/2);x+=offset.x*parallax;y+=offset.y*parallax}const limit=longThread(s)?1.35:.65;return {x:Math.max(-W*limit,Math.min(W*limit,x)),y:Math.max(-H*limit,Math.min(H*limit,y))}}
 function longThread(s){return s.segments.some((segment,i)=>segment.type.startsWith('subArc')&&tokens(s.parts[i]).length>2)}
 function paint(cv,s,u){
  const c=cv.getContext('2d');c.save();

@@ -64,7 +64,7 @@ function direct(){
   const plain=line.replace(/[\[\]]/g,''),parts=captionParts(line),chosen=pool.includes(choices[i])?choices[i]:null;
   const listText=plain.includes(':')?plain.split(':').slice(1).join(':'):'',listItems=listText.split(/[,;]+/).map(x=>x.trim()).filter(Boolean);
   const isList=listItems.length>=2||plain.split(/[,;]+/).filter(x=>x.trim()).length>=3||/(?:^|\s)1[.)]\s.+(?:^|\s)2[.)]\s|перв(?:ый|ое|ая|ым).+втор(?:ой|ое|ая|ым)/i.test(plain);
-  const audienceIndex=parts.findIndex((part,j)=>/[?？]/.test(part)||/(?:^|[^\p{L}])(?:напишите|расскажите|поделитесь|комментируйте|пишите|ответьте)(?=$|[^\p{L}])/iu.test(part)||(j===0&&/^(?:вы|вам|вас|ты|тебе|тебя)(?=$|[^\p{L}])/iu.test(part)));
+  const audienceIndex=parts.findIndex((part,j)=>/[?？]/.test(part)||/(?:^|[^\p{L}])(?:напишите|расскажите|поделитесь|комментируйте|пишите|ответьте)(?=$|[^\p{L}])/iu.test(part)||(j===0&&/^(?:вы|вам|вас|ты|тебе|тебя|готовы|готов|готова)(?=$|[^\p{L}])/iu.test(part.replace(/[\[\]]/g,''))));
   const recommendation=directedScript===$('script').value?directedPlan[i]:null,hasSemantic=!!recommendation,hook=i===0&&(/[!！]/.test(plain)||/^(?:внимание|срочно|знаете ли|вы знали|представьте|секрет|главная ошибка)(?=$|[^\p{L}])/iu.test(plain));
   if(!autoScenes[i])autoScenes[i]={};const auto=autoScenes[i],prev=autoScenes[i-1];if(auto.bg===undefined)auto.bg=pickDifferent(BG.map((_,n)=>n),prev?.bg);
   const old=auto.styles||[];auto.styles=parts.map((part,j)=>{
@@ -79,7 +79,7 @@ function direct(){
   const outParts=[],outStyles=[],saved=auto.accentStyles||{},nextSaved={},keyOf=w=>String(w||'').replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}%]+$/gu,'').toLocaleLowerCase('ru-RU');let aiUsed=false;
   parts.forEach((part,j)=>{const all=tokens(part),baseStyle=auto.styles[j],paired=new Set(captionUnits(all.map(x=>x.word)).filter(unit=>unit.end>unit.start).flatMap(unit=>[unit.start,unit.end]));let pending=[],styleUsed=false;
    const flush=()=>{if(!pending.length)return;const id=!styleUsed&&baseStyle!=='subWord'&&(!baseStyle.startsWith('subArc')||pending.length>=2)&&(baseStyle!=='run'||pending.length>=5)?baseStyle:'subWord';if(id!=='subWord')styleUsed=true;outParts.push(pending.join(' '));outStyles.push(id);pending=[]};
-   all.forEach((word,k)=>{const ai=!!recommendation?.accent&&!aiUsed&&keyOf(word.word)===keyOf(recommendation.accent);if(ai)aiUsed=true;const wants=(word.acc||ai)&&baseStyle!=='run'&&!paired.has(k);
+   all.forEach((word,k)=>{const ai=!!recommendation?.accent&&!aiUsed&&keyOf(word.word)===keyOf(recommendation.accent);if(ai)aiUsed=true;const wants=(word.acc||ai)&&baseStyle==='subWord'&&!paired.has(k);
     if(wants){const slot=j+':'+k,available=accentPool.filter(id=>!usedAccents.has(id));if(available.length){flush();const id=available.includes(saved[slot])?saved[slot]:available[Math.floor(Math.random()*available.length)];usedAccents.add(id);nextSaved[slot]=id;outParts.push(word.word);outStyles.push(id);return}}
     pending.push(word.word);
    });flush();
@@ -218,7 +218,7 @@ function captionUnits(words){
  const clean=w=>String(w||'').replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}%]+$/gu,'').toLocaleLowerCase('ru-RU'),number=w=>/^\d+(?:[.,]\d+)?%?$/.test(clean(w)),unit=w=>/^(?:лет|год|года|году|дней|день|дня|месяц(?:а|ев)?|недель|недели|неделя|час(?:а|ов)?|минут(?:а|ы)?|секунд(?:а|ы)?|руб(?:лей|ля)?|доллар(?:а|ов)?|процент(?:а|ов)?|тысяч(?:а|и)?|миллион(?:а|ов)?|миллиард(?:а|ов)?|кг|км|метр(?:а|ов)?|раз(?:а)?)$/u.test(clean(w)),product=w=>/^(?:айфон|iphone|айпад|ipad|самсунг|samsung|пиксель|pixel|galaxy|galaxys|macbook|макбук|playstation|плейстейшен|xbox|xiaomi|редми|redmi|версии|версия|модель)$/u.test(clean(w));
  const result=[];for(let i=0;i<words.length;i++){let end=i;if(i+1<words.length&&((number(words[i])&&unit(words[i+1]))||(product(words[i])&&number(words[i+1]))))end=i+1;result.push({start:i,end,text:words.slice(i,end+1).join(' ')});i=end}return result;
 }
-function captionParts(line){const list=tokens(line),units=captionUnits(list.map(x=>x.word)),parts=[];let chunk=[];for(const unit of units){const group=list.slice(unit.start,unit.end+1);if(chunk.length&&chunk.length+group.length>6){parts.push(chunk);chunk=[]}chunk.push(...group)}if(chunk.length)parts.push(chunk);return parts.map(part=>part.map(k=>k.acc?'['+k.word+']':k.word).join(' '))}
+function captionParts(line){const list=tokens(line),units=captionUnits(list.map(x=>x.word)),parts=[];if(list.length<=14&&(/[?？]/.test(line)||/^(?:вы|вам|вас|ты|тебе|тебя|готовы|готов|готова)(?=$|[^\p{L}])/iu.test(line.replace(/[\[\]]/g,'').trim())||/(?:^|[^\p{L}])(?:напишите|расскажите|поделитесь|комментируйте|пишите|ответьте)(?=$|[^\p{L}])/iu.test(line)))return [list.map(k=>k.acc?'['+k.word+']':k.word).join(' ')];let chunk=[];for(const unit of units){const group=list.slice(unit.start,unit.end+1);if(chunk.length&&chunk.length+group.length>6){parts.push(chunk);chunk=[]}chunk.push(...group)}if(chunk.length)parts.push(chunk);return parts.map(part=>part.map(k=>k.acc?'['+k.word+']':k.word).join(' '))}
 
 function activeSegment(s,u){const index=Math.max(0,s.segments.findLastIndex(segment=>u>=segment.a));return {index,segment:s.segments[index]}}
 function renderSceneText(c,s,u){

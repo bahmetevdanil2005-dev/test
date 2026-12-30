@@ -92,7 +92,7 @@ function direct(){
  const signature=JSON.stringify(scenes.map(s=>s.parts)),voiced=!!voicePlan&&voicePlan.signature===signature;
  if(voicePlan&&!voiced){voicePlan=null;$('pausePanel').hidden=true;$('wordPanel').hidden=true;$('voiceStatus').textContent='Сценарий или разбивка изменились — создайте озвучку заново.'}
  dur=voiced?0:Math.max(requested,minimum);const extra=!voiced&&count?(dur-minimum)/count:0;let t=0;
- scenes.forEach((s,sceneIndex)=>{s.a=t;s.segments=[];let local=0;s.styles.forEach((id,i)=>{const voice=voiced?voicePlan.tracks[sceneIndex][i]:null,d=voice?voice.end-voice.start:minTime(id,s.parts[i])+extra;s.segments.push({a:local,d,type:id,voice});local+=d});s.d=local;t+=local});if(voiced)dur=t;
+ scenes.forEach((s,sceneIndex)=>{s.a=t;s.segments=[];let local=0;s.styles.forEach((id,i)=>{const voice=voiced?voicePlan.tracks[sceneIndex][i]:null,d=voice?(id.startsWith('subArc')||id.startsWith('subBall')?Math.max(voice.end-voice.start,minTime(id,s.parts[i]),voice.words.at(-1).start+.9):voice.end-voice.start):minTime(id,s.parts[i])+extra;s.segments.push({a:local,d,type:id,voice});local+=d});s.d=local;t+=local});if(voiced)dur=t;
  const note=!voiced&&minimum>requested?`Длительность увеличена до ${dur.toFixed(1)} с, чтобы анимации успевали завершиться.\n`:'';
  $('plan').textContent=scenes.length?note+scenes.map(s=>`${s.a.toFixed(1)} с: ${s.styles.map(id=>animationNames[id]||id).join(' → ')} · ${BG[s.background][0]}`).join('\n'):'Введите сценарий, чтобы собрать видео.';
  if(scenes.length)draw(+$('seek').value/1000*dur);else{g.fillStyle='#fff';g.fillRect(0,0,W,H)}
@@ -225,7 +225,7 @@ function renderSceneText(c,s,u){
  const {index,segment}=activeSegment(s,u),local=Math.max(0,Math.min(segment.d-.001,u-segment.a)),part=s.parts[index].toLocaleUpperCase('ru-RU').replace(/[\[\]]/g,'');
  const isAccent=animationGroups['Акцент текста'].includes(segment.type);c.save();c.globalAlpha*=(isAccent?1:sm(local/.12))*sm((segment.d-local)/.12);
  const rate=animationRate(segment.type),voice=segment.voice;
- if(voice&&segment.type==='subWord'){const words=part.split(/\s+/),units=captionUnits(words),unit=units.find(k=>local>=voice.words[k.start].start&&local<voice.words[k.end].end);if(unit){const start=voice.words[unit.start].start,end=voice.words[unit.end].end,fade=Math.min(.09,(end-start)*.2),alpha=sm((local-start)/fade)*sm((end-local)/fade);c.font=font(112);const fit=Math.min(1,600/Math.max(1,c.measureText(unit.text).width));item(c,360,640+8*(1-alpha),fit,alpha,0,ctx=>label(ctx,unit.text,0,0,112,s.dark?'#fff':'#111'))}}
+ if(voice&&segment.type==='subWord'){const words=part.split(/\s+/),units=captionUnits(words),unitIndex=units.findIndex((k,i)=>local>=voice.words[k.start].start&&local<(i+1<units.length?voice.words[units[i+1].start].start:voice.words[k.end].end));if(unitIndex>=0){const unit=units[unitIndex],start=voice.words[unit.start].start,end=unitIndex+1<units.length?voice.words[units[unitIndex+1].start].start:voice.words[unit.end].end,span=end-start,fade=Math.min(.07,span*.2),alpha=span<.22?1:sm((local-start)/fade);c.font=font(112);const fit=Math.min(1,600/Math.max(1,c.measureText(unit.text).width));item(c,360,640+8*(1-alpha),fit,alpha,0,ctx=>label(ctx,unit.text,0,0,112,s.dark?'#fff':'#111'))}}
  else if(voice&&voice.words.length>1){const mapped=syncAnimationTime(segment,local,part);T[segment.type](c,{...s,type:segment.type,line:part,d:segment.d*rate,voiceSynced:true},mapped)}
  else if(!(isAccent&&voice&&(local<voice.words[0].start)))T[segment.type](c,{...s,type:segment.type,line:part,d:segment.d*rate,immediateAccent:isAccent},Math.max(0,local-(isAccent&&voice?voice.words[0].start:0))*rate);c.restore();
 }
@@ -556,8 +556,8 @@ function timeLabel(value){const seconds=Math.floor(Math.max(0,value));return Mat
 function showPosition(value){currentTime=Math.max(0,Math.min(dur,value));$('seek').value=dur?currentTime/dur*1000:0;$('seek').setAttribute('aria-valuetext',timeLabel(currentTime)+' из '+timeLabel(dur));$('timeDisplay').textContent=timeLabel(currentTime)+' / '+timeLabel(dur);if(scenes.length)draw(Math.min(currentTime,Math.max(0,dur-.001)))}
 function stopAudioSources(){for(const source of audioSources){try{source.stop()}catch(e){}try{source.disconnect()}catch(e){}}audioSources=[]}
 function scheduleVoice(position,lead=.05){
- stopAudioSources();if(!audioBus||!audioCtx||!voicePlan?.buffer)return;audioClockStart=audioCtx.currentTime+lead;audioClockPosition=Math.max(0,position);if(position>=voicePlan.buffer.duration)return;
- const source=audioCtx.createBufferSource();source.buffer=voicePlan.buffer;source.connect(audioBus);source.start(audioClockStart,audioClockPosition);audioSources.push(source);
+ stopAudioSources();if(!audioBus||!audioCtx||!voicePlan?.buffer)return;audioClockStart=audioCtx.currentTime+lead;audioClockPosition=Math.max(0,position);
+ for(const scene of scenes)for(const segment of scene.segments){const voice=segment.voice;if(!voice)continue;const start=scene.a+segment.a,length=voice.end-voice.start,offset=Math.max(0,position-start);if(offset>=length)continue;const source=audioCtx.createBufferSource();source.buffer=voicePlan.buffer;source.connect(audioBus);source.start(audioClockStart+Math.max(0,start-position),voice.start+offset,length-offset);audioSources.push(source)}
 }
 function stop(){const position=raf?playerTime():currentTime;stopAudioSources();if(audioBus){audioBus.disconnect();audioBus=null}if(raf){currentTime=Math.max(0,Math.min(dur,position));cancelAnimationFrame(raf);raf=0;showPosition(currentTime)}if(rec?.state==='recording')rec.stop();$('play').textContent='Воспроизвести'}
 async function run(record){

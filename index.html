@@ -92,7 +92,7 @@ function direct(){
  const signature=JSON.stringify(scenes.map(s=>s.parts)),voiced=!!voicePlan&&voicePlan.signature===signature;
  if(voicePlan&&!voiced){voicePlan=null;$('pausePanel').hidden=true;$('wordPanel').hidden=true;$('voiceStatus').textContent='Сценарий или разбивка изменились — создайте озвучку заново.'}
  dur=voiced?0:Math.max(requested,minimum);const extra=!voiced&&count?(dur-minimum)/count:0;let t=0;
- scenes.forEach((s,sceneIndex)=>{s.a=t;s.segments=[];let local=0;s.styles.forEach((id,i)=>{const voice=voiced?voicePlan.tracks[sceneIndex][i]:null,d=voice?Math.max(voice.end-voice.start,minTime(id,s.parts[i])):minTime(id,s.parts[i])+extra;s.segments.push({a:local,d,type:id,voice});local+=d});s.d=local;t+=local});if(voiced)dur=t;
+ scenes.forEach((s,sceneIndex)=>{s.a=t;s.segments=[];let local=0;s.styles.forEach((id,i)=>{const voice=voiced?voicePlan.tracks[sceneIndex][i]:null,d=voice?voice.end-voice.start:minTime(id,s.parts[i])+extra;s.segments.push({a:local,d,type:id,voice});local+=d});s.d=local;t+=local});if(voiced)dur=t;
  const note=!voiced&&minimum>requested?`Длительность увеличена до ${dur.toFixed(1)} с, чтобы анимации успевали завершиться.\n`:'';
  $('plan').textContent=scenes.length?note+scenes.map(s=>`${s.a.toFixed(1)} с: ${s.styles.map(id=>animationNames[id]||id).join(' → ')} · ${BG[s.background][0]}`).join('\n'):'Введите сценарий, чтобы собрать видео.';
  if(scenes.length)draw(+$('seek').value/1000*dur);else{g.fillStyle='#fff';g.fillRect(0,0,W,H)}
@@ -556,8 +556,8 @@ function timeLabel(value){const seconds=Math.floor(Math.max(0,value));return Mat
 function showPosition(value){currentTime=Math.max(0,Math.min(dur,value));$('seek').value=dur?currentTime/dur*1000:0;$('seek').setAttribute('aria-valuetext',timeLabel(currentTime)+' из '+timeLabel(dur));$('timeDisplay').textContent=timeLabel(currentTime)+' / '+timeLabel(dur);if(scenes.length)draw(Math.min(currentTime,Math.max(0,dur-.001)))}
 function stopAudioSources(){for(const source of audioSources){try{source.stop()}catch(e){}try{source.disconnect()}catch(e){}}audioSources=[]}
 function scheduleVoice(position,lead=.05){
- stopAudioSources();if(!audioBus||!audioCtx||!voicePlan?.buffer)return;audioClockStart=audioCtx.currentTime+lead;audioClockPosition=Math.max(0,position);
- for(const scene of scenes)for(const segment of scene.segments){const voice=segment.voice;if(!voice)continue;const start=scene.a+segment.a,length=voice.end-voice.start,offset=Math.max(0,position-start);if(offset>=length)continue;const source=audioCtx.createBufferSource();source.buffer=voicePlan.buffer;source.connect(audioBus);source.start(audioClockStart+Math.max(0,start-position),voice.start+offset,length-offset);audioSources.push(source)}
+ stopAudioSources();if(!audioBus||!audioCtx||!voicePlan?.buffer)return;audioClockStart=audioCtx.currentTime+lead;audioClockPosition=Math.max(0,position);if(position>=voicePlan.buffer.duration)return;
+ const source=audioCtx.createBufferSource();source.buffer=voicePlan.buffer;source.connect(audioBus);source.start(audioClockStart,audioClockPosition);audioSources.push(source);
 }
 function stop(){const position=raf?playerTime():currentTime;stopAudioSources();if(audioBus){audioBus.disconnect();audioBus=null}if(raf){currentTime=Math.max(0,Math.min(dur,position));cancelAnimationFrame(raf);raf=0;showPosition(currentTime)}if(rec?.state==='recording')rec.stop();$('play').textContent='Воспроизвести'}
 async function run(record){
@@ -566,8 +566,8 @@ async function run(record){
   const hasVoice=scenes.some(s=>s.segments.some(segment=>segment.voice));let recordingAudio=null;
   if(hasVoice){audioCtx??=new AudioContext();await audioCtx.resume();audioBus=audioCtx.createGain();audioBus.connect(audioCtx.destination);if(record){recordingAudio=audioCtx.createMediaStreamDestination();audioBus.connect(recordingAudio)}}
   if(record){
-    const stream=$('cv').captureStream(30);if(recordingAudio)recordingAudio.stream.getAudioTracks().forEach(track=>stream.addTrack(track));
-    const type=(hasVoice?['video/mp4;codecs=avc1,mp4a.40.2','video/webm;codecs=vp9,opus','video/webm']:['video/mp4;codecs=avc1','video/webm;codecs=vp9','video/webm']).find(t=>MediaRecorder.isTypeSupported(t));if(!type)throw Error('Браузер не поддерживает запись видео в нужном формате');
+    const stream=$('cv').captureStream(30);if(recordingAudio){const tracks=recordingAudio.stream.getAudioTracks();if(!tracks.length)throw Error('Не удалось подключить озвучку к записи');tracks.forEach(track=>stream.addTrack(track))}
+    const type=(hasVoice?['video/webm;codecs=vp9,opus','video/webm;codecs=vp8,opus','video/webm','video/mp4;codecs=avc1,mp4a.40.2']:['video/mp4;codecs=avc1','video/webm;codecs=vp9','video/webm']).find(t=>MediaRecorder.isTypeSupported(t));if(!type)throw Error('Браузер не поддерживает запись видео в нужном формате');
     const chunks=[],r=rec=new MediaRecorder(stream,{mimeType:type,videoBitsPerSecond:8e6});
     r.ondataavailable=e=>chunks.push(e.data);
     r.onstop=()=>{$('rec').disabled=false;$('seek').disabled=false;if(!r.done){$('msg').textContent='Запись остановлена, файл не сохранён.';return}
@@ -579,7 +579,7 @@ async function run(record){
     if(t<dur)raf=requestAnimationFrame(tick);else{raf=0;if(record)rec.done=true;stop()}})();
 }
 $('play').onclick=()=>raf?stop():run(false).catch(e=>{stop();$('msg').textContent='Не удалось запустить: '+e.message});
-$('rec').onclick=()=>run(true).catch(e=>{$('rec').disabled=false;$('seek').disabled=false;$('msg').textContent='Не удалось записать: '+e.message+'. Откройте файл в свежем Chrome.'});
+$('rec').onclick=()=>run(true).catch(e=>{stop();$('rec').disabled=false;$('seek').disabled=false;$('msg').textContent='Не удалось записать: '+e.message+'. Откройте файл в свежем Chrome.'});
 $('seek').oninput=()=>{const t=+$('seek').value/1000*dur;showPosition(t);if(raf){const lead=audioBus?.05:0;if(audioBus)scheduleVoice(t,lead);playbackStart=performance.now()+lead*1000-t*1000}};
 ['script','brand','contact','sec','pal'].forEach(id=>$(id).oninput=()=>{stop();if(id==='script'){directedPlan=[];directedScript='';autoScenes=[];currentTime=0;$('seek').value=0}direct();showPosition(Math.min(currentTime,dur))});
 $('shuffle').onclick=()=>{stop();autoScenes=[];direct();$('msg').textContent=scenes.length?'Новый вариант собран. Выбранные вручную элементы сохранены.':(planError||'Введите сценарий для сборки видео.')};

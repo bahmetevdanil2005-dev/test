@@ -337,15 +337,18 @@ T.subBallTrail=(c,s,u)=>{
  const words=split(s);if(!words.length)return;c.font=font(86);let x=0;
  const list=words.map(word=>{const width=c.measureText(word).width,entry={word,width,x:x+width/2};x+=width+135;return entry});
  const first=.42,step=Math.min(.85,Math.max(.5,(s.d-.9)/Math.max(1,words.length))),point=t=>{
-  if(t<=first)return {x:list[0].x,y:-150};const pos=(t-first)/step,i=Math.min(words.length-1,Math.floor(pos)),a=list[i],b=list[i+1];if(!b)return {x:a.x,y:-150};
-  const p=sm(pos-i),wiggle=Math.sin(p*Math.PI)*Math.sin(p*Math.PI*2+i*.9);
-  return {x:a.x+(b.x-a.x)*p,y:-150-100*Math.sin(Math.PI*p)+25*wiggle};
+  if(t<=first)return {x:list[0].x,y:-105};const pos=(t-first)/step,i=Math.min(words.length-1,Math.floor(pos)),a=list[i],b=list[i+1],side=i%2?1:-1;if(!b)return {x:a.x,y:side*105};
+  const p=clamp(pos-i),gap=(a.x+a.width/2+b.x-b.width/2)/2;let px,py;
+  if(p<.35){px=a.x+(gap-a.x)*sm(p/.35);py=side*105}
+  else if(p<.65){px=gap;py=side*105*(1-2*sm((p-.35)/.3))}
+  else{px=gap+(b.x-gap)*sm((p-.65)/.35);py=-side*105}
+  return {x:px,y:py};
  };
- const now=point(u);c.save();c.translate(360-now.x,680);c.font=font(86);c.textAlign='left';c.textBaseline='middle';c.fillStyle=inkOf(s);
+ const now=point(u),prev=point(u-.02),speed=Math.hypot(now.x-prev.x,now.y-prev.y)/.02,tail=.075*clamp((speed-140)/500);
+ c.save();c.translate(360-now.x,680);c.font=font(86);c.textAlign='left';c.textBaseline='middle';c.fillStyle=inkOf(s);
  list.forEach((v,i)=>{const a=eo((u-first-i*step)/.25);if(a<=0)return;c.save();c.globalAlpha*=a;c.fillText(v.word,v.x-v.width/2,0);c.restore()});
- const trail=.75,steps=24;c.lineCap='round';c.lineJoin='round';
- for(let j=1;j<=steps;j++){const ageA=trail*(1-(j-1)/steps),ageB=trail*(1-j/steps),a=point(Math.max(first,u-ageA)),b=point(Math.max(first,u-ageB));c.beginPath();c.moveTo(a.x,a.y);c.lineTo(b.x,b.y);c.strokeStyle=col(90,60,.75*j/steps);c.lineWidth=5+14*j/steps;c.stroke()}
- const gradient=c.createRadialGradient(now.x-8,now.y-8,1,now.x,now.y,28);gradient.addColorStop(0,col(95,83));gradient.addColorStop(.55,col(90,60));gradient.addColorStop(1,col(85,36));c.fillStyle=gradient;c.beginPath();c.arc(now.x,now.y,24,0,Math.PI*2);c.fill();c.restore();
+ const gradient=c.createLinearGradient(now.x-35,now.y-35,now.x+35,now.y+35);gradient.addColorStop(0,col(95,78));gradient.addColorStop(.55,col(90,55));gradient.addColorStop(1,col(85,33));c.strokeStyle=gradient;c.lineCap=c.lineJoin='round';c.lineWidth=48-200*tail;c.beginPath();
+ for(let k=0;k<=10;k++){const p=point(u-tail*(1-k/10));k?c.lineTo(p.x,p.y):c.moveTo(p.x,p.y)}c.lineTo(now.x+.1,now.y);c.stroke();c.restore();
 };
 
 

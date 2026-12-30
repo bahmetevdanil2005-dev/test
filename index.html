@@ -580,10 +580,28 @@ $('logo').onchange=async e=>{if(e.target.files[0])logo=await load(e.target.files
 $('pics').onchange=async e=>{pics=await Promise.all([...e.target.files].map(load));stop();direct()};
 
 // Одна общая озвучка и её метки распределяются по фрагментам сценария.
-function normalizedVoiceWord(word){return String(word).toLocaleLowerCase('ru-RU').replace(/[^\p{L}\p{N}]+/gu,'')}
+function normalizedVoiceWord(word){return String(word).toLocaleLowerCase('ru-RU').replace(/ё/g,'е').replace(/[^\p{L}\p{N}]+/gu,'')}
+// Сопоставляем слова по порядку, допуская небольшие различия и объединение слов моделью.
 function verifyAlignment(text,words,duration){
- const expected=text.split(/\s+/).filter(Boolean).map(normalizedVoiceWord),result=Array.isArray(words)?words:[];if(result.length!==expected.length)throw Error('Число слов в метках не совпадает с текстом.');let previous=0;
- return result.map((w,i)=>{const start=Number(w.start),end=Number(w.end);if(!expected[i]||normalizedVoiceWord(w.text)!==expected[i]||!Number.isFinite(start)||!Number.isFinite(end)||start<previous-.02||end<=start||end>duration+.05)throw Error('Временные метки не совпадают с текстом или порядком слов.');previous=end;return {start:Math.max(0,start),end:Math.min(duration,end)}});
+ const expected=text.split(/\s+/).filter(Boolean).map(normalizedVoiceWord),raw=Array.isArray(words)?words:[];
+ if(!expected.length||!raw.length||!Number.isFinite(duration)||duration<=0)throw Error('Воркер не вернул пригодные метки слов.');
+ const actual=raw.map(w=>({text:normalizedVoiceWord(w.text),start:Number(w.start),end:Number(w.end)}));
+ if(actual.some((w,i)=>!w.text||!Number.isFinite(w.start)||!Number.isFinite(w.end)||w.start<-.15||w.start>=duration||w.end<=w.start||w.end>duration+.5||(i&&w.start<actual[i-1].start-.15)))throw Error('Воркер вернул некорректное время слов.');
+ const n=expected.length,m=actual.length;if(n*m>300000)throw Error('Сценарий слишком длинный для сопоставления меток.');
+ const similarity=(a,b)=>{if(a===b)return 1;if(!a||!b)return 0;let prev=Array.from({length:b.length+1},(_,i)=>i);for(let i=1;i<=a.length;i++){const cur=[i];for(let j=1;j<=b.length;j++)cur[j]=Math.min(cur[j-1]+1,prev[j]+1,prev[j-1]+(a[i-1]===b[j-1]?0:1));prev=cur}return 1-prev[b.length]/Math.max(a.length,b.length)};
+ const dp=Array.from({length:n+1},()=>new Float64Array(m+1).fill(Infinity)),back=Array.from({length:n+1},()=>Array(m+1));dp[0][0]=0;
+ function put(i,j,ni,nj,cost,kind){const score=dp[i][j]+cost;if(score<dp[ni][nj]){dp[ni][nj]=score;back[ni][nj]={i,j,kind}}}
+ for(let i=0;i<=n;i++)for(let j=0;j<=m;j++){if(!Number.isFinite(dp[i][j]))continue;if(i<n)put(i,j,i+1,j,.9,'missing');if(j<m)put(i,j,i,j+1,.9,'extra');for(let x=1;x<=2&&i+x<=n;x++)for(let y=1;y<=2&&j+y<=m;y++){const left=expected.slice(i,i+x).join(''),right=actual.slice(j,j+y).map(w=>w.text).join(''),sim=similarity(left,right);if(sim>=(x+y>2?.7:.5))put(i,j,i+x,j+y,(1-sim)*1.3+(x+y-2)*.08,'match')}}
+ const matches=[];let i=n,j=m;while(i||j){const step=back[i][j];if(!step)throw Error('Не удалось сопоставить слова с озвучкой.');if(step.kind==='match')matches.push({i:step.i,j:step.j,x:i-step.i,y:j-step.j});i=step.i;j=step.j}matches.reverse();
+ const result=Array(n).fill(null);let recognized=0,approximate=false;
+ for(const match of matches){const {i,j,x,y}=match,left=expected.slice(i,i+x).join(''),right=actual.slice(j,j+y).map(w=>w.text).join('');if(similarity(left,right)>=.65)recognized+=x;if(left!==right||x!==1||y!==1)approximate=true;const start=Math.max(0,actual[j].start),end=Math.min(duration,actual[j+y-1].end),length=expected.slice(i,i+x).reduce((a,b)=>a+Math.max(1,b.length),0);let used=0;for(let k=0;k<x;k++){const next=used+Math.max(1,expected[i+k].length);result[i+k]={start:start+(end-start)*used/length,end:start+(end-start)*next/length};used=next}}
+ if(recognized/Math.max(n,m)<.6)throw Error('Распознанный текст слишком сильно отличается от сценария. Попробуйте создать озвучку ещё раз.');
+ // Если модель пропустила отдельные слова, помещаем их в паузу между соседними метками.
+ for(let k=0;k<n;){if(result[k]){k++;continue}approximate=true;const first=k;while(k<n&&!result[k])k++;const start=first?result[first-1].end:0,end=k<n?result[k].start:duration;if(end-start<.02*(k-first))throw Error('Для пропущенных слов недостаточно времени в озвучке.');for(let t=first;t<k;t++)result[t]={start:start+(end-start)*(t-first)/(k-first),end:start+(end-start)*(t-first+1)/(k-first)}}
+ // Пересекающиеся границы соседних слов исправляем в середине пересечения.
+ for(let k=1;k<n;k++)if(result[k].start<result[k-1].end){approximate=true;const boundary=(result[k].start+result[k-1].end)/2;result[k-1].end=boundary;result[k].start=boundary}
+ if(result.some(w=>w.start<0||w.end>duration||w.end<=w.start))throw Error('Не удалось восстановить порядок меток.');
+ result.approximate=approximate;return result;
 }
 function distributeVoiceWords(groups,words,duration){
  const counts=groups.flat().map(part=>part.split(/\s+/).filter(Boolean).length),total=counts.reduce((a,b)=>a+b,0);if(!total||total!==words.length||counts.some(n=>!n))throw Error('Не удалось распределить слова по фрагментам.');
@@ -601,7 +619,7 @@ $('voice').onclick=async()=>{
   const raw=atob(data.audio);if(!raw.length||raw.length%2)throw Error('Пустое или повреждённое аудио.');const buffer=audioCtx.createBuffer(1,raw.length/2,24000),channel=buffer.getChannelData(0);for(let i=0;i<channel.length;i++){let v=raw.charCodeAt(i*2)|(raw.charCodeAt(i*2+1)<<8);if(v>=32768)v-=65536;channel[i]=v/32768}
   $('voiceStatus').textContent='Определяю время каждого слова…';const ar=await fetch(url+'/align',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({audio:data.audio,text:value})}),alignment=await ar.json();if(!ar.ok)throw Error(alignment.error||'HTTP '+ar.status);const words=verifyAlignment(value,alignment.words,buffer.duration),tracks=distributeVoiceWords(groups,words,buffer.duration);
   if(script!==$('script').value||voice!==$('voiceName').value||signature!==JSON.stringify(scenes.map(s=>s.parts)))throw Error('Сценарий, голос или разбивка изменились во время создания озвучки.');
-  voicePlan={signature,tracks,buffer};direct();showPosition(0);$('voiceStatus').textContent='Общая озвучка и метки готовы. Проверьте синхронизацию при просмотре.';
+  voicePlan={signature,tracks,buffer};direct();showPosition(0);$('voiceStatus').textContent=words.approximate?'Озвучка готова: часть меток восстановлена приблизительно. Проверьте синхронизацию на слух.':'Общая озвучка и метки готовы. Проверьте синхронизацию при просмотре.';
  }catch(e){voicePlan=null;direct();$('voiceStatus').textContent='Не удалось создать озвучку с метками: '+e.message+' Проверьте воркер и попробуйте снова.'}
  finally{$('voice').disabled=false}
 };

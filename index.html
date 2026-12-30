@@ -74,7 +74,7 @@ function direct(){
  });
  autoScenes.length=lines.length;const sel=$('sceneChoice'),old=sel.value;sel.replaceChildren(...lines.map((l,i)=>new Option(`${i+1}. ${l.replace(/[\[\]]/g,'').slice(0,50)}`,i)));if(+old<lines.length)sel.value=old||0;
  if(planError){scenes=[];dur=requested;$('plan').textContent=planError;g.fillStyle='#fff';g.fillRect(0,0,W,H);return}
- const count=scenes.reduce((n,s)=>n+s.styles.length,0),minTime=id=>id.startsWith('subArc')?5.2:id==='subBall'?3.4:id==='run'?3.4:2.4,minimum=scenes.reduce((sum,s)=>sum+s.styles.reduce((n,id)=>n+minTime(id),0),0);
+ const count=scenes.reduce((n,s)=>n+s.styles.length,0),minTime=id=>id.startsWith('subArc')?4.2:id==='subBall'?2.9:id==='run'?2.9:2.4,minimum=scenes.reduce((sum,s)=>sum+s.styles.reduce((n,id)=>n+minTime(id),0),0);
  dur=Math.max(requested,minimum);const extra=count?(dur-minimum)/count:0;let t=0;
  scenes.forEach(s=>{s.a=t;s.segments=[];let local=0;s.styles.forEach(id=>{const d=minTime(id)+extra;s.segments.push({a:local,d,type:id});local+=d});s.d=local;t+=local});
  const note=minimum>requested?`Длительность увеличена до ${dur.toFixed(1)} с, чтобы анимации успевали завершиться.\n`:'';
@@ -138,8 +138,8 @@ const T={
   words(c,s,u){words(c,s.line,640,86,u,s.d,s.dark,true)},
   run(c,s,u){
     c.font=font(84);let x=0;
-    const raw=tokens(s.line),interval=Math.min(1.25,Math.max(.8,(s.d-1.6)/Math.max(1,raw.length)));
-    const list=raw.map((k,i)=>{k.w=c.measureText(k.word).width;k.x=x;x+=k.w+34;k.t=.15+i*interval;return k});
+    const raw=tokens(s.line),interval=.38;
+    const list=raw.map((k,i)=>{k.w=c.measureText(k.word).width;k.x=x;x+=k.w+34;k.t=.1+i*interval;return k});
     let cam=list[0].w/2;list.forEach(k=>{const p=sm((u-k.t)/.42);cam+=(k.x+k.w/2-cam)*p});
     cam+=clamp((u-s.d+.4)/.4)**2*1100;
     list.forEach(k=>{const p=eo((u-k.t)/.38);item(c,k.x+k.w/2-cam+W/2+(1-p)*130,640,1,p*1.6,(1-p)*7,c=>{
@@ -198,7 +198,7 @@ function renderSceneText(c,s,u){
 // Повторяем координаты камеры текстовой нити для движения фона с параллаксом.
 function threadOffset(type,part,d,u){
  const n=part.replace(/[\[\]]/g,'').trim().split(/\s+/).filter(Boolean).length;if(n<2||!type.startsWith('subArc'))return {x:0,y:0};
- const seg=Math.min(4.2,Math.max(.35,(d-1)/Math.max(1,n-1))),cur=Math.min(n-1,Math.floor(Math.max(0,u)/seg)),k=cur<n-1?sm((u/seg-cur-.22)/.52):0;
+ const seg=Math.min(3.2,Math.max(.35,(d-1)/Math.max(1,n-1))),cur=Math.min(n-1,Math.floor(Math.max(0,u)/seg)),k=cur<n-1?sm((u/seg-cur-.15)/.7):0;
  if(type==='subArcCircle'){const step=Math.min(.75,6.283/n),R=Math.max(1100,n*850/6.283),a=-1.5708+(cur+k)*step;return {x:R*Math.cos(a)-R*Math.cos(-1.5708),y:R*Math.sin(a)-R*Math.sin(-1.5708)}}
  if(type==='subArcDown')return {x:0,y:(cur+k)*850};const sign=type==='subArcLeft'?-1:1,height=type==='subArcLeft'?360:-260;return {x:(cur+k)*1300*sign,y:(cur%2)*height+(cur<n-1?((cur+1)%2-cur%2)*height*k:0)};
 }
@@ -285,7 +285,7 @@ function thread(c,s,u,mode){
   c.font=font(120);const half=w.map(x=>Math.min(540,c.measureText(x).width)/2);
   const circle=mode==='subArcCircle',step=Math.min(.75,6.283/n),R=Math.max(1100,n*850/6.283),ang=i=>-1.5708+i*step;
   const P=w.map((_,i)=>circle?{x:R*Math.cos(ang(i)),y:R*Math.sin(ang(i))}:mode==='subArcDown'?{x:0,y:i*850}:{x:i*1300*(mode==='subArcLeft'?-1:1),y:(i%2)*(mode==='subArcLeft'?360:-260)});
-  const seg=Math.min(4.2,Math.max(.35,(s.d-1)/Math.max(1,n-1))),cur=Math.min(n-1,Math.floor(Math.max(0,u)/seg)),k=cur<n-1?sm((u/seg-cur-.22)/.52):0;
+  const seg=Math.min(3.2,Math.max(.35,(s.d-1)/Math.max(1,n-1))),cur=Math.min(n-1,Math.floor(Math.max(0,u)/seg)),k=cur<n-1?sm((u/seg-cur-.15)/.7):0;
   const curve=i=>{const a=P[i],b=P[i+1];
     if(mode==='subArcDown')return[a.x,a.y+90,a.x,a.y+310,b.x,b.y-310,b.x,b.y-90];
     const dx=b.x-a.x;
@@ -312,9 +312,9 @@ T.subBall=(c,s,u)=>{
   const w=split(s),n=w.length;if(!n)return;
   c.font=font(86);let x=0;
   const list=w.map(word=>{const wd=c.measureText(word).width,o={word,w:wd,x:x+wd/2};x+=wd+80;return o});
-  const step=Math.min(1.15,Math.max(.7,(s.d-.8)/n)),land=i=>.55+i*step;
-  const pos=t=>{if(t<land(0))return[list[0].x,-95-430*(1-clamp(t/.55)**2)];
-    const i=Math.min(n-1,Math.floor((t-land(0))/step)),f=sm((t-land(i))/step),a=list[i],b=list[i+1],q=t-land(i);
+  const step=Math.min(.68,Math.max(.4,(s.d-.8)/n)),land=i=>.4+i*step;
+  const pos=t=>{if(t<land(0))return[list[0].x,-95-430*(1-clamp(t/.4)**2)];
+    const i=Math.min(n-1,Math.floor((t-land(0))/step)),f=clamp((t-land(i))/step),a=list[i],b=list[i+1],q=t-land(i);
     return[b?a.x+(b.x-a.x)*f:a.x,-95-(b?210*4*f*(1-f):40*Math.abs(Math.sin(q*7))*Math.exp(-q*3))]};
   const[bx,by]=pos(u),prev=pos(u-.02),speed=Math.hypot(bx-prev[0],by-prev[1])/.02;
   c.save();c.translate(360-bx,680);c.textAlign='left';c.textBaseline='middle';c.fillStyle=inkOf(s);
@@ -446,7 +446,7 @@ const previewSurface=mk();
 const kind=id=>/^bg\d/.test(id)?'bg':id.startsWith('tr')?'tr':'type';
 function previewSample(id){
  const sub=animationGroups['Субтитры'].includes(id),sample={preview:true,a:0,d:4,type:kind(id)==='type'?id:'words',line:sub?'Сильные идеи создают яркое движение каждый день':'Создавайте [яркие] видео',head:'Это просто',list:['быстро','ярко','красиво'],dark:!sub,white:sub,pic:pics[0]};
- if(['run','subBall','subArcRight','subArcLeft','subArcDown','subArcCircle'].includes(id)){sample.line='ЯРКИЕ ИДЕИ ВДОХНОВЛЯЮТ';sample.d=id==='run'?4.5:id==='subBall'?5:9.4}
+ if(['run','subBall','subArcRight','subArcLeft','subArcDown','subArcCircle'].includes(id)){sample.line='ЯРКИЕ ИДЕИ ВДОХНОВЛЯЮТ';sample.d=id==='run'?3.1:id==='subBall'?3.5:7.4}
  if(id==='object'&&!pics.length){const m=document.createElement('canvas');m.width=m.height=400;const c=m.getContext('2d');c.fillStyle=col(85,55);c.beginPath();c.roundRect(15,15,370,370,80);c.fill();c.fillStyle='#fff';c.font='bold 160px sans-serif';c.textAlign='center';c.fillText('✦',200,260);sample.pic=m}
  if(id.startsWith('ig')||id==='stackCards'){sample.head='Пример данных';sample.line='Пример данных';sample.list=['Пн 25%','Вт 45%','Ср 70%','Чт 90%'];sample.d=5}return sample;
 }

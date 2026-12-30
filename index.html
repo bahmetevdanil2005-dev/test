@@ -92,7 +92,7 @@ function direct(){
  const signature=JSON.stringify(scenes.map(s=>s.parts)),voiced=!!voicePlan&&voicePlan.signature===signature;
  if(voicePlan&&!voiced){voicePlan=null;$('pausePanel').hidden=true;$('wordPanel').hidden=true;$('voiceStatus').textContent='Сценарий или разбивка изменились — создайте озвучку заново.'}
  dur=voiced?0:Math.max(requested,minimum);const extra=!voiced&&count?(dur-minimum)/count:0;let t=0;
- scenes.forEach((s,sceneIndex)=>{s.a=t;s.segments=[];let local=0;s.styles.forEach((id,i)=>{const voice=voiced?voicePlan.tracks[sceneIndex][i]:null,d=voice?voice.end-voice.start:minTime(id,s.parts[i])+extra;s.segments.push({a:local,d,type:id,voice});local+=d});s.d=local;t+=local});if(voiced)dur=t;
+ scenes.forEach((s,sceneIndex)=>{s.a=t;s.segments=[];let local=0;s.styles.forEach((id,i)=>{const voice=voiced?voicePlan.tracks[sceneIndex][i]:null,d=voice?Math.max(voice.end-voice.start,minTime(id,s.parts[i])):minTime(id,s.parts[i])+extra;s.segments.push({a:local,d,type:id,voice});local+=d});s.d=local;t+=local});if(voiced)dur=t;
  const note=!voiced&&minimum>requested?`Длительность увеличена до ${dur.toFixed(1)} с, чтобы анимации успевали завершиться.\n`:'';
  $('plan').textContent=scenes.length?note+scenes.map(s=>`${s.a.toFixed(1)} с: ${s.styles.map(id=>animationNames[id]||id).join(' → ')} · ${BG[s.background][0]}`).join('\n'):'Введите сценарий, чтобы собрать видео.';
  if(scenes.length)draw(+$('seek').value/1000*dur);else{g.fillStyle='#fff';g.fillRect(0,0,W,H)}
@@ -226,8 +226,8 @@ function renderSceneText(c,s,u){
  const isAccent=animationGroups['Акцент текста'].includes(segment.type);c.save();c.globalAlpha*=(isAccent?1:sm(local/.12))*sm((segment.d-local)/.12);
  const rate=animationRate(segment.type),voice=segment.voice;
  if(voice&&segment.type==='subWord'){const words=part.split(/\s+/),units=captionUnits(words),unit=units.find(k=>local>=voice.words[k.start].start&&local<voice.words[k.end].end);if(unit){const start=voice.words[unit.start].start,end=voice.words[unit.end].end,fade=Math.min(.09,(end-start)*.2),alpha=sm((local-start)/fade)*sm((end-local)/fade);c.font=font(112);const fit=Math.min(1,600/Math.max(1,c.measureText(unit.text).width));item(c,360,640+8*(1-alpha),fit,alpha,0,ctx=>label(ctx,unit.text,0,0,112,s.dark?'#fff':'#111'))}}
- else if(voice&&voice.words.length>1){const mapped=syncAnimationTime(segment,local,part);T[segment.type](c,{...s,type:segment.type,line:part,d:segment.d*rate},mapped)}
- else if(!(isAccent&&voice&&(local<voice.words[0].start||local>=voice.words[0].end)))T[segment.type](c,{...s,type:segment.type,line:part,d:segment.d*rate,immediateAccent:isAccent},Math.max(0,local-(isAccent&&voice?voice.words[0].start:0))*rate);c.restore();
+ else if(voice&&voice.words.length>1){const mapped=syncAnimationTime(segment,local,part);T[segment.type](c,{...s,type:segment.type,line:part,d:segment.d*rate,voiceSynced:true},mapped)}
+ else if(!(isAccent&&voice&&(local<voice.words[0].start)))T[segment.type](c,{...s,type:segment.type,line:part,d:segment.d*rate,immediateAccent:isAccent},Math.max(0,local-(isAccent&&voice?voice.words[0].start:0))*rate);c.restore();
 }
 // Привязка ключевых моментов шаблона к проверенным меткам озвучки.
 function syncAnimationTime(segment,local,part){
@@ -345,7 +345,7 @@ function thread(c,s,u,mode){
     else{const q=curve(i);for(let j=0;j<=40;j++){const v=t*j/40,x=bez(q[0],q[2],q[4],q[6],v),y=bez(q[1],q[3],q[5],q[7],v);j?c.lineTo(x,y):c.moveTo(x,y)}}
     c.stroke();
   }
-  w.forEach((word,i)=>{const al=i<=cur?1:i===cur+1?sm((k-.6)/.35):0;item(c,P[i].x,P[i].y,Math.min(1,270/half[i]),al,0,x=>label(x,word,0,0,120,inkOf(s)))});
+  w.forEach((word,i)=>{const al=i<=cur?1:s.voiceSynced?0:i===cur+1?sm((k-.6)/.35):0;item(c,P[i].x,P[i].y,Math.min(1,270/half[i]),al,0,x=>label(x,word,0,0,120,inkOf(s)))});
   c.restore();
 }
 ['subArcRight','subArcLeft','subArcCircle','subArcDown'].forEach(m=>T[m]=(c,s,u)=>thread(c,s,u,m));
@@ -555,7 +555,10 @@ function playerTime(){return audioBus&&audioCtx?audioClockPosition+Math.max(0,au
 function timeLabel(value){const seconds=Math.floor(Math.max(0,value));return Math.floor(seconds/60)+':'+String(seconds%60).padStart(2,'0')}
 function showPosition(value){currentTime=Math.max(0,Math.min(dur,value));$('seek').value=dur?currentTime/dur*1000:0;$('seek').setAttribute('aria-valuetext',timeLabel(currentTime)+' из '+timeLabel(dur));$('timeDisplay').textContent=timeLabel(currentTime)+' / '+timeLabel(dur);if(scenes.length)draw(Math.min(currentTime,Math.max(0,dur-.001)))}
 function stopAudioSources(){for(const source of audioSources){try{source.stop()}catch(e){}try{source.disconnect()}catch(e){}}audioSources=[]}
-function scheduleVoice(position,lead=.05){stopAudioSources();if(!audioBus||!audioCtx||!voicePlan?.buffer||position>=voicePlan.buffer.duration)return;const source=audioCtx.createBufferSource();source.buffer=voicePlan.buffer;source.connect(audioBus);audioClockStart=audioCtx.currentTime+lead;audioClockPosition=Math.max(0,position);source.start(audioClockStart,audioClockPosition);audioSources.push(source)}
+function scheduleVoice(position,lead=.05){
+ stopAudioSources();if(!audioBus||!audioCtx||!voicePlan?.buffer)return;audioClockStart=audioCtx.currentTime+lead;audioClockPosition=Math.max(0,position);
+ for(const scene of scenes)for(const segment of scene.segments){const voice=segment.voice;if(!voice)continue;const start=scene.a+segment.a,length=voice.end-voice.start,offset=Math.max(0,position-start);if(offset>=length)continue;const source=audioCtx.createBufferSource();source.buffer=voicePlan.buffer;source.connect(audioBus);source.start(audioClockStart+Math.max(0,start-position),voice.start+offset,length-offset);audioSources.push(source)}
+}
 function stop(){const position=raf?playerTime():currentTime;stopAudioSources();if(audioBus){audioBus.disconnect();audioBus=null}if(raf){currentTime=Math.max(0,Math.min(dur,position));cancelAnimationFrame(raf);raf=0;showPosition(currentTime)}if(rec?.state==='recording')rec.stop();$('play').textContent='Воспроизвести'}
 async function run(record){
   stop();direct();if(!scenes.length){$('msg').textContent=planError||'Введите сценарий: одна строка — одна сцена.';return}await document.fonts.load(font(80));
@@ -620,12 +623,12 @@ $('voice').onclick=async()=>{
  const signature=JSON.stringify(scenes.map(s=>s.parts)),groups=scenes.map(s=>s.parts.map(x=>x.replace(/[\[\]]/g,''))),value=groups.map(group=>group.join(' ')).join('\n');
  if(value.length>12000){$('voiceStatus').textContent='Сценарий длиннее 12 000 символов. Сократите текст для одной озвучки.';return}
  $('voice').disabled=true;
- try{audioCtx??=new AudioContext();await audioCtx.resume();$('voiceStatus').textContent='Создаю общую озвучку сценария…';
+ try{audioCtx??=new AudioContext();await audioCtx.resume();let ready;try{ready=await fetch('http://127.0.0.1:8765/health')}catch{throw Error('Запустите локальную синхронизацию: откройте start-alignment.cmd из папки проекта.')}if(!ready.ok)throw Error('Локальная синхронизация не готова.');$('voiceStatus').textContent='Создаю общую озвучку сценария…';
   const response=await fetch(url+'/tts',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({text:value,voice})}),data=await response.json();if(!response.ok)throw Error(data.error||'HTTP '+response.status);if(!data.audio||Number(data.sampleRate||24000)!==24000)throw Error('Воркер вернул неподдерживаемый формат озвучки.');
   const raw=atob(data.audio);if(!raw.length||raw.length%2)throw Error('Пустое или повреждённое аудио.');const buffer=audioCtx.createBuffer(1,raw.length/2,24000),channel=buffer.getChannelData(0);for(let i=0;i<channel.length;i++){let v=raw.charCodeAt(i*2)|(raw.charCodeAt(i*2+1)<<8);if(v>=32768)v-=65536;channel[i]=v/32768}
-  $('voiceStatus').textContent='Ищу паузы между фразами…';const timing=phraseBoundaries(buffer,groups),tracks=tracksFromPhrases(groups,timing.bounds,timing.first,timing.last);
+  $('voiceStatus').textContent='Локально определяю время каждого слова. При первом запуске модель может загружаться несколько минут…';const alignedResponse=await fetch('http://127.0.0.1:8765/align',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({audio:data.audio,text:value,sampleRate:24000})}),aligned=await alignedResponse.json();if(!alignedResponse.ok)throw Error(aligned.error||'Ошибка локальной синхронизации');if(aligned.method!=='whisperx-local'||!Array.isArray(aligned.words))throw Error('Локальный сервис не вернул метки слов.');const expected=value.split(/\s+/).filter(Boolean);if(aligned.words.length!==expected.length)throw Error('Не удалось определить время каждого слова.');let previous=0;const words=aligned.words.map((word,i)=>{const start=Number(word.start),end=Number(word.end);if(word.text!==expected[i]||!Number.isFinite(start)||!Number.isFinite(end)||start<previous-.001||end<=start||end>buffer.duration+.03)throw Error('Некорректная метка слова '+(i+1));previous=end;return {start,end:Math.min(buffer.duration,end)}}),tracks=tracksFromAbsoluteWords(groups,words,buffer.duration);
   if(script!==$('script').value||voice!==$('voiceName').value||signature!==JSON.stringify(scenes.map(s=>s.parts)))throw Error('Сценарий, голос или разбивка изменились во время создания озвучки.');
-  voicePlan={signature,tracks,buffer,groups,...timing};direct();showPosition(0);showPauseEditor();showWordEditor();$('voiceStatus').textContent=(timing.approximate?'Паузы найдены не для всех фраз; некоторые границы рассчитаны приблизительно. ':'Границы фраз подобраны по паузам. ')+'Слова внутри фраз распределяются приблизительно. Проверьте ролик и при необходимости исправьте границы.';
+  voicePlan={signature,tracks,buffer,groups};direct();showPosition(0);$('pausePanel').hidden=true;$('wordPanel').hidden=true;$('voiceStatus').textContent='Озвучка автоматически сопоставлена со словами. Между фрагментами добавлены паузы для завершения анимаций. Проверьте ролик перед публикацией.';
  }catch(e){voicePlan=null;$('pausePanel').hidden=true;$('wordPanel').hidden=true;direct();$('voiceStatus').textContent='Не удалось создать озвучку: '+e.message+' Проверьте воркер и попробуйте снова.'}
  finally{$('voice').disabled=false}
 };

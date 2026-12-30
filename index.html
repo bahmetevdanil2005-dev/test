@@ -28,7 +28,7 @@ canvas{width:100%;max-height:82vh;object-fit:contain;border-radius:14px;backgrou
 <label for="pics">Картинки объектов и скриншоты (PNG, можно несколько)</label><input id="pics" type="file" accept="image/*" multiple>
 <label for="worker">Адрес вашего воркера и тема, если сценарий пишет Gemini</label>
 <input id="worker" value="https://video-radar-api.bahmetevdanil2005.workers.dev"><input id="topic" placeholder="Тема ролика" aria-label="Тема ролика">
-<button id="ai">Написать сценарий</button><div class="row"><button id="voice">Создать озвучку</button><select id="voiceName" aria-label="Голос"><option>Kore</option><option>Charon</option><option>Aoede</option><option>Fenrir</option><option>Puck</option></select></div><p id="voiceStatus">Озвучка не создана.</p><details id="pausePanel" hidden><summary>Проверить границы фраз</summary><p>Прослушайте границы и при необходимости исправьте время окончания фразы в секундах.</p><div id="pauseRows"></div><button id="pauseSave">Сохранить границы</button><p id="pauseStatus" role="status"></p></details><button id="analyze">Подобрать анимации по смыслу</button><button id="shuffle">Собрать новый вариант</button>
+<button id="ai">Написать сценарий</button><div class="row"><button id="voice">Создать озвучку</button><select id="voiceName" aria-label="Голос"><option>Kore</option><option>Charon</option><option>Aoede</option><option>Fenrir</option><option>Puck</option></select></div><p id="voiceStatus">Озвучка не создана.</p><details id="pausePanel" hidden><summary>Проверить границы фраз</summary><p>Прослушайте границы и при необходимости исправьте время окончания фразы в секундах.</p><div id="pauseRows"></div><button id="pauseSave">Сохранить границы</button><p id="pauseStatus" role="status"></p></details><details id="wordPanel" hidden><summary>Настроить время слов</summary><p>Прослушайте запись и задайте начало и конец каждого слова в секундах. Кнопка ▶ начинает воспроизведение рядом со словом.</p><div id="wordRows" style="max-height:420px;overflow:auto"></div><button id="wordSave">Сохранить время слов</button><p id="wordStatus" role="status"></p></details><button id="analyze">Подобрать анимации по смыслу</button><button id="shuffle">Собрать новый вариант</button>
 <p id="plan"></p>
 </section>
 <section>
@@ -68,18 +68,18 @@ function direct(){
   const recommendation=directedScript===$('script').value?directedPlan[i]:null,hasSemantic=!!recommendation,hook=i===0&&(/[!！]/.test(plain)||/^(?:внимание|срочно|знаете ли|вы знали|представьте|секрет|главная ошибка)(?=$|[^\p{L}])/iu.test(plain));
   if(!autoScenes[i])autoScenes[i]={};const auto=autoScenes[i],prev=autoScenes[i-1];if(auto.bg===undefined)auto.bg=pickDifferent(BG.map((_,n)=>n),prev?.bg);
   const old=auto.styles||[];auto.styles=parts.map((part,j)=>{
-   if(j===0&&chosen){if(chosen!=='subWord'){reserved[chosen]--;counts[chosen]=(counts[chosen]||0)+1;last=chosen}return chosen}
-   if(hasSemantic){const id=recommendation.visual;if(id!=='subWord'&&j===recommendation.fragment&&pool.includes(id)&&(counts[id]||0)+(reserved[id]||0)<2&&(!id.startsWith('subArc')||tokens(part).length>=2)){counts[id]=(counts[id]||0)+1;last=id;return id}return 'subWord'}
+   if(j===0&&chosen&&(chosen!=='run'||tokens(part).length>=5)){if(chosen!=='subWord'){reserved[chosen]--;counts[chosen]=(counts[chosen]||0)+1;last=chosen}return chosen}
+   if(hasSemantic){const id=recommendation.visual;if(id!=='subWord'&&j===recommendation.fragment&&(id!=='run'||tokens(part).length>=5)&&pool.includes(id)&&(counts[id]||0)+(reserved[id]||0)<2&&(!id.startsWith('subArc')||tokens(part).length>=2)){counts[id]=(counts[id]||0)+1;last=id;return id}return 'subWord'}
    if(j===audienceIndex){const balls=['subBall','subBallUp','subBallDown'].filter(id=>pool.includes(id)&&(counts[id]||0)+(reserved[id]||0)<2);if(balls.length){const available=balls.length>1?balls.filter(id=>id!==last):balls,id=available.includes(old[j])?old[j]:available[Math.floor(Math.random()*available.length)];counts[id]=(counts[id]||0)+1;last=id;return id}}
-   if(j===0&&hook&&audienceIndex<0&&!isList&&(counts.run||0)+(reserved.run||0)<2){counts.run=(counts.run||0)+1;last='run';return 'run'}
+   if(j===0&&hook&&tokens(part).length>=5&&audienceIndex<0&&!isList&&(counts.run||0)+(reserved.run||0)<2){counts.run=(counts.run||0)+1;last='run';return 'run'}
    if(j===0&&isList&&tokens(part).length>=2){const eligible=threads.filter(id=>(counts[id]||0)+(reserved[id]||0)<2);if(eligible.length){const available=eligible.length>1?eligible.filter(id=>id!==last):eligible,id=available.includes(old[j])?old[j]:available[Math.floor(Math.random()*available.length)];counts[id]=(counts[id]||0)+1;last=id;return id}}
    return 'subWord';
   });
   // Выносим ключевое слово в отдельный кадр: эффект никогда не получает несколько слов.
   const outParts=[],outStyles=[],saved=auto.accentStyles||{},nextSaved={},keyOf=w=>String(w||'').replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}%]+$/gu,'').toLocaleLowerCase('ru-RU');let aiUsed=false;
-  parts.forEach((part,j)=>{const all=tokens(part),baseStyle=auto.styles[j];let pending=[],styleUsed=false;
-   const flush=()=>{if(!pending.length)return;const id=!styleUsed&&baseStyle!=='subWord'&&(!baseStyle.startsWith('subArc')||pending.length>=2)?baseStyle:'subWord';if(id!=='subWord')styleUsed=true;outParts.push(pending.join(' '));outStyles.push(id);pending=[]};
-   all.forEach((word,k)=>{const ai=!!recommendation?.accent&&!aiUsed&&keyOf(word.word)===keyOf(recommendation.accent);if(ai)aiUsed=true;const wants=word.acc||ai;
+  parts.forEach((part,j)=>{const all=tokens(part),baseStyle=auto.styles[j],paired=new Set(captionUnits(all.map(x=>x.word)).filter(unit=>unit.end>unit.start).flatMap(unit=>[unit.start,unit.end]));let pending=[],styleUsed=false;
+   const flush=()=>{if(!pending.length)return;const id=!styleUsed&&baseStyle!=='subWord'&&(!baseStyle.startsWith('subArc')||pending.length>=2)&&(baseStyle!=='run'||pending.length>=5)?baseStyle:'subWord';if(id!=='subWord')styleUsed=true;outParts.push(pending.join(' '));outStyles.push(id);pending=[]};
+   all.forEach((word,k)=>{const ai=!!recommendation?.accent&&!aiUsed&&keyOf(word.word)===keyOf(recommendation.accent);if(ai)aiUsed=true;const wants=(word.acc||ai)&&baseStyle!=='run'&&!paired.has(k);
     if(wants){const slot=j+':'+k,available=accentPool.filter(id=>!usedAccents.has(id));if(available.length){flush();const id=available.includes(saved[slot])?saved[slot]:available[Math.floor(Math.random()*available.length)];usedAccents.add(id);nextSaved[slot]=id;outParts.push(word.word);outStyles.push(id);return}}
     pending.push(word.word);
    });flush();
@@ -90,7 +90,7 @@ function direct(){
  if(planError){scenes=[];dur=requested;$('plan').textContent=planError;g.fillStyle='#fff';g.fillRect(0,0,W,H);return}
  const count=scenes.reduce((n,s)=>n+s.styles.length,0),minTime=(id,part)=>{const n=tokens(part).length,base=id==='subWord'?Math.max(.7,n*.65):id.startsWith('subArc')?1+2.5*Math.max(1,n-1):id.startsWith('subBall')||id==='run'?2.9+Math.max(0,n-2)*.4:2.4;return base/animationRate(id)},minimum=scenes.reduce((sum,s)=>sum+s.styles.reduce((n,id,i)=>n+minTime(id,s.parts[i]),0),0);
  const signature=JSON.stringify(scenes.map(s=>s.parts)),voiced=!!voicePlan&&voicePlan.signature===signature;
- if(voicePlan&&!voiced){voicePlan=null;$('pausePanel').hidden=true;$('voiceStatus').textContent='Сценарий или разбивка изменились — создайте озвучку заново.'}
+ if(voicePlan&&!voiced){voicePlan=null;$('pausePanel').hidden=true;$('wordPanel').hidden=true;$('voiceStatus').textContent='Сценарий или разбивка изменились — создайте озвучку заново.'}
  dur=voiced?0:Math.max(requested,minimum);const extra=!voiced&&count?(dur-minimum)/count:0;let t=0;
  scenes.forEach((s,sceneIndex)=>{s.a=t;s.segments=[];let local=0;s.styles.forEach((id,i)=>{const voice=voiced?voicePlan.tracks[sceneIndex][i]:null,d=voice?voice.end-voice.start:minTime(id,s.parts[i])+extra;s.segments.push({a:local,d,type:id,voice});local+=d});s.d=local;t+=local});if(voiced)dur=t;
  const note=!voiced&&minimum>requested?`Длительность увеличена до ${dur.toFixed(1)} с, чтобы анимации успевали завершиться.\n`:'';
@@ -164,7 +164,7 @@ const T={
   words(c,s,u){words(c,s.line,640,86,u,s.d,s.dark,true)},
   run(c,s,u){
     c.font=font(84);let x=0;
-    const raw=tokens(s.line),interval=.38;
+    const raw=captionUnits(tokens(s.line).map(k=>k.word)).map(unit=>({word:unit.text,acc:false})),interval=.38;
     const list=raw.map((k,i)=>{k.w=c.measureText(k.word).width;k.x=x;x+=k.w+34;k.t=.1+i*interval;return k});
     let cam=list[0].w/2;list.forEach(k=>{const p=sm((u-k.t)/.42);cam+=(k.x+k.w/2-cam)*p});
     cam+=clamp((u-s.d+.4)/.4)**2*1100;
@@ -214,19 +214,24 @@ const T={
   }
 };
 // Размер фрагмента настраивается пользователем и не меняет исходный сценарий.
-function captionParts(line){const list=tokens(line),parts=[],size=6;for(let i=0;i<list.length;i+=size)parts.push(list.slice(i,i+size).map(k=>k.acc?'['+k.word+']':k.word).join(' '));return parts}
+function captionUnits(words){
+ const clean=w=>String(w||'').replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}%]+$/gu,'').toLocaleLowerCase('ru-RU'),number=w=>/^\d+(?:[.,]\d+)?%?$/.test(clean(w)),unit=w=>/^(?:лет|год|года|году|дней|день|дня|месяц(?:а|ев)?|недель|недели|неделя|час(?:а|ов)?|минут(?:а|ы)?|секунд(?:а|ы)?|руб(?:лей|ля)?|доллар(?:а|ов)?|процент(?:а|ов)?|тысяч(?:а|и)?|миллион(?:а|ов)?|миллиард(?:а|ов)?|кг|км|метр(?:а|ов)?|раз(?:а)?)$/u.test(clean(w)),product=w=>/^(?:айфон|iphone|айпад|ipad|самсунг|samsung|пиксель|pixel|galaxy|galaxys|macbook|макбук|playstation|плейстейшен|xbox|xiaomi|редми|redmi|версии|версия|модель)$/u.test(clean(w));
+ const result=[];for(let i=0;i<words.length;i++){let end=i;if(i+1<words.length&&((number(words[i])&&unit(words[i+1]))||(product(words[i])&&number(words[i+1]))))end=i+1;result.push({start:i,end,text:words.slice(i,end+1).join(' ')});i=end}return result;
+}
+function captionParts(line){const list=tokens(line),units=captionUnits(list.map(x=>x.word)),parts=[];let chunk=[];for(const unit of units){const group=list.slice(unit.start,unit.end+1);if(chunk.length&&chunk.length+group.length>6){parts.push(chunk);chunk=[]}chunk.push(...group)}if(chunk.length)parts.push(chunk);return parts.map(part=>part.map(k=>k.acc?'['+k.word+']':k.word).join(' '))}
+
 function activeSegment(s,u){const index=Math.max(0,s.segments.findLastIndex(segment=>u>=segment.a));return {index,segment:s.segments[index]}}
 function renderSceneText(c,s,u){
  const {index,segment}=activeSegment(s,u),local=Math.max(0,Math.min(segment.d-.001,u-segment.a)),part=s.parts[index].toLocaleUpperCase('ru-RU').replace(/[\[\]]/g,'');
- c.save();c.globalAlpha*=sm(local/.12)*sm((segment.d-local)/.12);
+ const isAccent=animationGroups['Акцент текста'].includes(segment.type);c.save();c.globalAlpha*=(isAccent?1:sm(local/.12))*sm((segment.d-local)/.12);
  const rate=animationRate(segment.type),voice=segment.voice;
- if(voice&&segment.type==='subWord'){const words=part.split(/\s+/),i=voice.words.findIndex(w=>local>=w.start&&local<w.end);if(i>=0){const w=voice.words[i],fade=Math.min(.09,(w.end-w.start)*.2),alpha=sm((local-w.start)/fade)*sm((w.end-local)/fade);c.font=font(112);const fit=Math.min(1,600/Math.max(1,c.measureText(words[i]).width));item(c,360,640+8*(1-alpha),fit,alpha,0,ctx=>label(ctx,words[i],0,0,112,s.dark?'#fff':'#111'))}}
- else if(voice&&voice.words.length>1){const mapped=syncAnimationTime(segment,local);T[segment.type](c,{...s,type:segment.type,line:part,d:segment.d*rate},mapped)}
- else T[segment.type](c,{...s,type:segment.type,line:part,d:segment.d*rate},local*rate);c.restore();
+ if(voice&&segment.type==='subWord'){const words=part.split(/\s+/),units=captionUnits(words),unit=units.find(k=>local>=voice.words[k.start].start&&local<voice.words[k.end].end);if(unit){const start=voice.words[unit.start].start,end=voice.words[unit.end].end,fade=Math.min(.09,(end-start)*.2),alpha=sm((local-start)/fade)*sm((end-local)/fade);c.font=font(112);const fit=Math.min(1,600/Math.max(1,c.measureText(unit.text).width));item(c,360,640+8*(1-alpha),fit,alpha,0,ctx=>label(ctx,unit.text,0,0,112,s.dark?'#fff':'#111'))}}
+ else if(voice&&voice.words.length>1){const mapped=syncAnimationTime(segment,local,part);T[segment.type](c,{...s,type:segment.type,line:part,d:segment.d*rate},mapped)}
+ else if(!(isAccent&&voice&&(local<voice.words[0].start||local>=voice.words[0].end)))T[segment.type](c,{...s,type:segment.type,line:part,d:segment.d*rate,immediateAccent:isAccent},Math.max(0,local-(isAccent&&voice?voice.words[0].start:0))*rate);c.restore();
 }
 // Привязка ключевых моментов шаблона к проверенным меткам озвучки.
-function syncAnimationTime(segment,local){
- const rate=animationRate(segment.type),words=segment.voice.words,n=words.length,d=segment.d*rate;
+function syncAnimationTime(segment,local,part){
+ const rate=animationRate(segment.type),raw=segment.voice.words,units=captionUnits(part.replace(/[\[\]]/g,'').trim().split(/\s+/).filter(Boolean)),words=units.map(unit=>({start:raw[unit.start].start,end:raw[unit.end].end})),n=words.length,d=segment.d*rate;
  const target=i=>segment.type==='run'?.1+i*.38:segment.type.startsWith('subBall')?.4+i*Math.min(.68,Math.max(.4,(d-.8)/n)):segment.type.startsWith('subArc')?i*Math.min(2.5,Math.max(.35,(d-1)/Math.max(1,n-1))):i*d/n;
  if(local<=words[0].start)return Math.max(0,target(0)+(local-words[0].start)*rate);
  for(let i=1;i<n;i++)if(local<words[i].start){const p=clamp((local-words[i-1].start)/Math.max(.001,words[i].start-words[i-1].start));return target(i-1)+(target(i)-target(i-1))*p}
@@ -234,12 +239,12 @@ function syncAnimationTime(segment,local){
 }
 // Повторяем координаты камеры текстовой нити для движения фона с параллаксом.
 function threadOffset(type,part,d,u){
- const n=part.replace(/[\[\]]/g,'').trim().split(/\s+/).filter(Boolean).length;if(n<2||!type.startsWith('subArc'))return {x:0,y:0};
+ const n=captionUnits(part.replace(/[\[\]]/g,'').trim().split(/\s+/).filter(Boolean)).length;if(n<2||!type.startsWith('subArc'))return {x:0,y:0};
  const seg=Math.min(2.5,Math.max(.35,(d-1)/Math.max(1,n-1))),cur=Math.min(n-1,Math.floor(Math.max(0,u)/seg)),k=cur<n-1?sm((u/seg-cur-.15)/.7):0;
  if(type==='subArcCircle'){const step=Math.min(.75,6.283/n),R=Math.max(1100,n*850/6.283),a=-1.5708+(cur+k)*step;return {x:R*Math.cos(a)-R*Math.cos(-1.5708),y:R*Math.sin(a)-R*Math.sin(-1.5708)}}
  if(type==='subArcDown')return {x:0,y:(cur+k)*850};const sign=type==='subArcLeft'?-1:1,height=type==='subArcLeft'?360:-260;return {x:(cur+k)*1300*sign,y:(cur%2)*height+(cur<n-1?((cur+1)%2-cur%2)*height*k:0)};
 }
-function backgroundMotion(s,u){let x=0,y=0;for(let i=0;i<s.segments.length;i++){const part=s.segments[i];if(u<part.a)break;const rate=animationRate(part.type),offset=threadOffset(part.type,s.parts[i],part.d*rate,part.voice?syncAnimationTime(part,Math.min(part.d,Math.max(0,u-part.a))):Math.min(part.d,Math.max(0,u-part.a))*rate);const parallax=.35/Math.max(1,(tokens(s.parts[i]).length-1)/2);x+=offset.x*parallax;y+=offset.y*parallax}const limit=longThread(s)?1.35:.65;return {x:Math.max(-W*limit,Math.min(W*limit,x)),y:Math.max(-H*limit,Math.min(H*limit,y))}}
+function backgroundMotion(s,u){let x=0,y=0;for(let i=0;i<s.segments.length;i++){const part=s.segments[i];if(u<part.a)break;const rate=animationRate(part.type),offset=threadOffset(part.type,s.parts[i],part.d*rate,part.voice?syncAnimationTime(part,Math.min(part.d,Math.max(0,u-part.a)),s.parts[i]):Math.min(part.d,Math.max(0,u-part.a))*rate);const parallax=.35/Math.max(1,(tokens(s.parts[i]).length-1)/2);x+=offset.x*parallax;y+=offset.y*parallax}const limit=longThread(s)?1.35:.65;return {x:Math.max(-W*limit,Math.min(W*limit,x)),y:Math.max(-H*limit,Math.min(H*limit,y))}}
 function longThread(s){return s.segments.some((segment,i)=>segment.type.startsWith('subArc')&&tokens(s.parts[i]).length>2)}
 function paint(cv,s,u){
  const c=cv.getContext('2d');c.save();
@@ -313,7 +318,7 @@ Object.assign(animationNames,{run:'Бегущая строка',subArcRight:'Н�
 BG.forEach((b,i)=>animationNames['bg'+i]=b[0]);
 const animationGroups={'Фоны':[],'Субтитры':['run','subArcRight','subArcLeft','subArcCircle','subArcDown','subBall','subBallUp','subBallDown'],'Акцент текста':[],'Инфографика':['swap','cards','stackCards','countdown','button','object'],'Переходы':['trleft','trup','trzoom','triris'],'Бренд':['reveal','cta']};
 (()=>{
-const split=s=>s.line.replace(/[\[\]]/g,'').trim().split(/\s+/).filter(Boolean);
+const split=s=>captionUnits(s.line.replace(/[\[\]]/g,'').trim().split(/\s+/).filter(Boolean)).map(unit=>unit.text);
 const inkOf=s=>s.dark?'#fff':'#111';
 const bez=(a,b,c,d,t)=>a*(1-t)**3+3*b*t*(1-t)**2+3*c*t*t*(1-t)+d*t**3;
 
@@ -401,12 +406,12 @@ function accent(c,s,u,[,deco,o={}]){
   c.font=font(84);c.textAlign='center';c.textBaseline='middle';
   const rows=[[]];let rw=0;
   raw.forEach((k,i)=>{k.i=i;k.w=c.measureText(k.word).width;const g=i===key?k.w+90:k.w;if(rw+g>600&&rows.at(-1).length){rows.push([]);rw=0}k.g=g;rows.at(-1).push(k);rw+=g+24});
-  const h=Math.min(180,880/rows.length),out=1-clamp((u-s.d+.35)/.35),p=eo((u-.7)/.55);
+  const h=Math.min(180,880/rows.length),out=1-clamp((u-s.d+.35)/.35),p=eo((u-(s.immediateAccent?0:.7))/.55);
   for(let pass=o.back?0:1;pass<2;pass++)rows.forEach((r,j)=>{const total=r.reduce((n,k)=>n+k.g+24,-24),f=Math.min(1,600/total);let x=360-total*f/2;
-    r.forEach(k=>{const a=eo((u-.05-k.i*.08)/.4),on=k.i===key;
+    r.forEach(k=>{const a=s.immediateAccent?1:eo((u-.05-k.i*.08)/.4),on=k.i===key;
       c.save();c.translate(x+k.g*f/2,640+(j-(rows.length-1)/2)*h+(1-a)*60);c.scale(f,f);c.globalAlpha=a*out*(!on&&o.dim?1-.75*p:1);
-      if(!pass){if(on&&p>0){c.fillStyle=c.strokeStyle=col(90,58);c.lineWidth=10;c.lineCap='round';deco(c,k.w,p,u)}}else if(on){if(o.pop)c.scale(1+.25*back((u-.7)/.6),1+.25*back((u-.7)/.6));
-        c.save();c.fillStyle=c.strokeStyle=col(90,58);c.lineWidth=10;c.lineCap=c.lineJoin='round';if(p>0&&!o.back)deco(c,k.w,p,Math.max(0,u-.7));c.restore();
+      if(!pass){if(on&&p>0){c.fillStyle=c.strokeStyle=col(90,58);c.lineWidth=10;c.lineCap='round';deco(c,k.w,p,u)}}else if(on){if(o.pop)c.scale(1+.25*back((u-(s.immediateAccent?0:.7))/.6),1+.25*back((u-(s.immediateAccent?0:.7))/.6));
+        c.save();c.fillStyle=c.strokeStyle=col(90,58);c.lineWidth=10;c.lineCap=c.lineJoin='round';if(p>0&&!o.back)deco(c,k.w,p,Math.max(0,u-(s.immediateAccent?0:.7)));c.restore();
         const text=o.type?k.word.slice(0,Math.ceil(k.word.length*p)):k.word;
         c.fillStyle=o.dark&&p>.5?col(90,8):o.color&&p>0?col(95,62):inkOf(s);
         if(o.type){c.textAlign='left';c.fillText(text,-k.w/2,4)}else{
@@ -483,7 +488,7 @@ T.stackCards=(c,s,u)=>{const d=data(s,4),out=clamp((u-s.d+.4)/.35)**2,step=Math.
 // Один кадр — одно слово; переходы без размытия и пересечений.
 animationNames.subWord='Одно слово';
 T.subWord=(c,s,u)=>{
- const words=s.line.replace(/[\[\]]/g,'').trim().split(/\s+/).filter(Boolean);if(!words.length)return;
+ const words=captionUnits(s.line.replace(/[\[\]]/g,'').trim().split(/\s+/).filter(Boolean)).map(unit=>unit.text);if(!words.length)return;
  const span=s.d/words.length,index=Math.min(words.length-1,Math.max(0,Math.floor(u/span))),local=Math.max(0,u-index*span),fade=Math.min(.2,span*.24),alpha=sm(local/fade)*sm((span-local)/fade),text=words[index],size=112;
  c.font=font(size);const fit=Math.min(1,600/Math.max(1,c.measureText(text).width));item(c,360,640+8*(1-alpha),fit,alpha,0,ctx=>label(ctx,text,0,0,size,s.dark?'#fff':'#111'));
 };
@@ -537,7 +542,7 @@ $('libraryTab').onclick=()=>{stop();$('editor').hidden=true;$('libraryPage').hid
 $('editorTab').onclick=()=>{stopPreview();if(previewObserver)previewObserver.disconnect();$('libraryPage').hidden=true;$('editor').hidden=false;$('editorTab').setAttribute('aria-current','page');$('libraryTab').removeAttribute('aria-current');draw(+$('seek').value/1000*dur)};
 function setChoice(value){
   if(!selected){$('applyStatus').textContent='Сначала выберите карточку.';return}if(!scenes.length){$('applyStatus').textContent='Сначала добавьте сценарий в редакторе.';return}
-  const i=+$('sceneChoice').value,k=kind(selected),previousChoice=choices[i];
+  const i=+$('sceneChoice').value,k=kind(selected),previousChoice=choices[i];if(value!==null&&selected==='run'&&tokens(captionParts(scenes[i].line)[0]||'').length<5){$('applyStatus').textContent='Для бегущей строки нужно не менее пяти слов в первом фрагменте.';return}
   if(k==='bg')bgs[i]=value===null?undefined:+selected.slice(2);
   else if(k==='tr'||!animationGroups['Субтитры'].includes(selected)){$('applyStatus').textContent='Сейчас в видео используются только фоны и анимации субтитров.';return}
   else choices[i]=value===null?undefined:selected;
@@ -596,8 +601,19 @@ function phraseBoundaries(buffer,groups){
 function tracksFromPhrases(groups,bounds,first,last){
  return groups.map((group,i)=>{const a=bounds[i],b=bounds[i+1],start=i===0?Math.max(a,first):a,end=i===groups.length-1?Math.min(b,last):b,all=group.flatMap(part=>part.split(/\s+/).filter(Boolean)),weights=all.map(w=>Math.max(2,w.length)),sum=weights.reduce((x,y)=>x+y,0);let progress=0,index=0;const words=weights.map(w=>{const x=start+(end-start)*progress/sum;progress+=w;return {start:x,end:start+(end-start)*progress/sum}});return group.map(part=>{const count=part.split(/\s+/).filter(Boolean).length,own=words.slice(index,index+count),next=words[index+count],partStart=index?words[index].start:a,partEnd=next?next.start:b;index+=count;return {start:partStart,end:partEnd,words:own.map(w=>({start:w.start-partStart,end:w.end-partStart}))}})});
 }
+// Редактор задаёт реальные границы вручную; первоначальные значения являются оценкой.
+function absoluteVoiceWords(plan){return plan.tracks.flat().flatMap(track=>track.words.map(word=>({start:track.start+word.start,end:track.start+word.end})))}
+function tracksFromAbsoluteWords(groups,words,duration){
+ const counts=groups.flat().map(part=>part.split(/\s+/).filter(Boolean).length),total=counts.reduce((a,b)=>a+b,0);if(total!==words.length)throw Error('Количество слов изменилось. Создайте озвучку заново.');let offset=0,previousEnd=0;
+ const flat=counts.map(count=>{const own=words.slice(offset,offset+count),next=words[offset+count],end=next?(own.at(-1).end+next.start)/2:duration,start=previousEnd;if(end<=start)throw Error('Не удалось разделить фрагменты.');offset+=count;previousEnd=end;return {start,end,words:own.map(word=>({start:word.start-start,end:word.end-start}))}});let index=0;return groups.map(group=>group.map(()=>flat[index++]));
+}
+function showWordEditor(){
+ const rows=$('wordRows');rows.replaceChildren();if(!voicePlan){$('wordPanel').hidden=true;return}const labels=voicePlan.groups.flat().flatMap(part=>part.split(/\s+/).filter(Boolean)),words=absoluteVoiceWords(voicePlan);
+ words.forEach((word,i)=>{const box=document.createElement('div'),row=document.createElement('div');row.className='row';row.style.alignItems='center';const play=document.createElement('button');play.textContent='▶';play.style.flex='0 0 42px';play.setAttribute('aria-label','Прослушать '+labels[i]);play.onclick=async()=>{stop();showPosition(Math.max(0,Number(start.value)-.4));await run(false)};const label=document.createElement('span');label.textContent=labels[i];const start=document.createElement('input'),end=document.createElement('input');for(const [el,value,name] of [[start,word.start,'Начало'],[end,word.end,'Конец']]){el.type='number';el.min='0';el.step='0.01';el.value=value.toFixed(3);el.setAttribute('aria-label',name+' '+labels[i])}row.append(play,label,start,end);const controls=document.createElement('div');controls.className='row';for(const [input,name] of [[start,'Начало сейчас'],[end,'Конец сейчас']]){const button=document.createElement('button');button.textContent=name;button.onclick=()=>{input.value=(raf?playerTime():currentTime).toFixed(3)};controls.append(button)}box.append(row,controls);rows.append(box)});$('wordPanel').hidden=false;$('wordStatus').textContent='Первоначальные значения приблизительные. Исправьте их на слух.';
+}
+$('wordSave').onclick=()=>{if(!voicePlan)return;try{const words=[...$('wordRows').children].map(box=>{const input=box.querySelectorAll('input');return {start:Number(input[0].value),end:Number(input[1].value)}});let previous=0;words.forEach((word,i)=>{if(!Number.isFinite(word.start)||!Number.isFinite(word.end)||word.start<previous||word.end<=word.start||word.end>voicePlan.buffer.duration)throw Error('Проверьте время слова '+(i+1)+': начало и конец должны идти по порядку и находиться внутри записи.');previous=word.end});stop();voicePlan.tracks=tracksFromAbsoluteWords(voicePlan.groups,words,voicePlan.buffer.duration);let cursor=0;voicePlan.bounds=[0];for(const group of voicePlan.tracks){cursor+=group.reduce((n,track)=>track.end-track.start,0);voicePlan.bounds.push(cursor)}direct();showPauseEditor();$('wordStatus').textContent='Время слов сохранено. Проверьте результат при просмотре.'}catch(e){$('wordStatus').textContent=e.message}};
 function showPauseEditor(){const rows=$('pauseRows');rows.replaceChildren();if(!voicePlan||voicePlan.groups.length<2){$('pausePanel').hidden=true;return}voicePlan.groups.slice(0,-1).forEach((group,i)=>{const row=document.createElement('div');row.className='row';row.style.alignItems='center';const button=document.createElement('button');button.textContent='▶';button.style.flex='0 0 42px';button.setAttribute('aria-label','Прослушать окончание фразы '+(i+1));button.onclick=async()=>{stop();showPosition(Math.max(0,voicePlan.bounds[i+1]-1));await run(false)};const label=document.createElement('span');label.textContent=(i+1)+'. '+group.join(' ');const input=document.createElement('input');input.type='number';input.min='0';input.step='0.01';input.value=voicePlan.bounds[i+1].toFixed(2);input.setAttribute('aria-label','Конец фразы '+(i+1));row.append(button,label,input);rows.append(row)});$('pausePanel').hidden=false;$('pauseStatus').textContent=''}
-$('pauseSave').onclick=()=>{if(!voicePlan)return;try{const middle=[...$('pauseRows').querySelectorAll('input')].map(x=>Number(x.value)),bounds=[0,...middle,voicePlan.buffer.duration];for(let i=1;i<bounds.length;i++)if(!Number.isFinite(bounds[i])||bounds[i]-bounds[i-1]<.12)throw Error('Границы должны идти по порядку, с промежутком не менее 0,12 секунды.');if(bounds.length>2&&(bounds[1]<=voicePlan.first||bounds[bounds.length-2]>=voicePlan.last))throw Error('Граница должна находиться внутри звучащей части записи.');stop();voicePlan.bounds=bounds;voicePlan.tracks=tracksFromPhrases(voicePlan.groups,bounds,voicePlan.first,voicePlan.last);direct();$('pauseStatus').textContent='Границы сохранены.'}catch(e){$('pauseStatus').textContent=e.message}};
+$('pauseSave').onclick=()=>{if(!voicePlan)return;try{const middle=[...$('pauseRows').querySelectorAll('input')].map(x=>Number(x.value)),bounds=[0,...middle,voicePlan.buffer.duration];for(let i=1;i<bounds.length;i++)if(!Number.isFinite(bounds[i])||bounds[i]-bounds[i-1]<.12)throw Error('Границы должны идти по порядку, с промежутком не менее 0,12 секунды.');if(bounds.length>2&&(bounds[1]<=voicePlan.first||bounds[bounds.length-2]>=voicePlan.last))throw Error('Граница должна находиться внутри звучащей части записи.');stop();voicePlan.bounds=bounds;voicePlan.tracks=tracksFromPhrases(voicePlan.groups,bounds,voicePlan.first,voicePlan.last);direct();showWordEditor();$('pauseStatus').textContent='Границы сохранены. Время слов пересчитано приблизительно — при необходимости настройте его снова.'}catch(e){$('pauseStatus').textContent=e.message}};
 $('voice').onclick=async()=>{
  const url=$('worker').value.trim().replace(/\/+$/,''),script=$('script').value,voice=$('voiceName').value;if(!url||!script.trim()){$('voiceStatus').textContent='Укажите адрес воркера и введите сценарий.';return}
  stop();direct();if(!scenes.length){$('voiceStatus').textContent=planError||'Нет сцен для озвучки.';return}
@@ -609,11 +625,11 @@ $('voice').onclick=async()=>{
   const raw=atob(data.audio);if(!raw.length||raw.length%2)throw Error('Пустое или повреждённое аудио.');const buffer=audioCtx.createBuffer(1,raw.length/2,24000),channel=buffer.getChannelData(0);for(let i=0;i<channel.length;i++){let v=raw.charCodeAt(i*2)|(raw.charCodeAt(i*2+1)<<8);if(v>=32768)v-=65536;channel[i]=v/32768}
   $('voiceStatus').textContent='Ищу паузы между фразами…';const timing=phraseBoundaries(buffer,groups),tracks=tracksFromPhrases(groups,timing.bounds,timing.first,timing.last);
   if(script!==$('script').value||voice!==$('voiceName').value||signature!==JSON.stringify(scenes.map(s=>s.parts)))throw Error('Сценарий, голос или разбивка изменились во время создания озвучки.');
-  voicePlan={signature,tracks,buffer,groups,...timing};direct();showPosition(0);showPauseEditor();$('voiceStatus').textContent=(timing.approximate?'Паузы найдены не для всех фраз; некоторые границы рассчитаны приблизительно. ':'Границы фраз подобраны по паузам. ')+'Слова внутри фраз распределяются приблизительно. Проверьте ролик и при необходимости исправьте границы.';
- }catch(e){voicePlan=null;$('pausePanel').hidden=true;direct();$('voiceStatus').textContent='Не удалось создать озвучку: '+e.message+' Проверьте воркер и попробуйте снова.'}
+  voicePlan={signature,tracks,buffer,groups,...timing};direct();showPosition(0);showPauseEditor();showWordEditor();$('voiceStatus').textContent=(timing.approximate?'Паузы найдены не для всех фраз; некоторые границы рассчитаны приблизительно. ':'Границы фраз подобраны по паузам. ')+'Слова внутри фраз распределяются приблизительно. Проверьте ролик и при необходимости исправьте границы.';
+ }catch(e){voicePlan=null;$('pausePanel').hidden=true;$('wordPanel').hidden=true;direct();$('voiceStatus').textContent='Не удалось создать озвучку: '+e.message+' Проверьте воркер и попробуйте снова.'}
  finally{$('voice').disabled=false}
 };
-$('voiceName').onchange=()=>{stop();voicePlan=null;$('pausePanel').hidden=true;direct();$('voiceStatus').textContent='Голос изменён — создайте озвучку заново.'};
+$('voiceName').onchange=()=>{stop();voicePlan=null;$('pausePanel').hidden=true;$('wordPanel').hidden=true;direct();$('voiceStatus').textContent='Голос изменён — создайте озвучку заново.'};
 $('analyze').onclick=async()=>{$('analyze').disabled=true;stop();$('msg').textContent='Анализирую смысл сценария…';try{const n=await analyzeScript();$('msg').textContent=`Анимации подобраны для ${n} сцен. Проверьте план и при необходимости измените выбор вручную.`}catch(e){$('msg').textContent='Анализ недоступен: '+e.message+' Используется упрощённый подбор.'}finally{$('analyze').disabled=false}};
 $('ai').onclick=async()=>{
   const url=$('worker').value.trim().replace(/\/+$/,''),prompt=$('topic').value.trim();

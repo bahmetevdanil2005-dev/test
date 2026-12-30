@@ -28,7 +28,7 @@ canvas{width:100%;max-height:82vh;object-fit:contain;border-radius:14px;backgrou
 <label for="pics">Картинки объектов и скриншоты (PNG, можно несколько)</label><input id="pics" type="file" accept="image/*" multiple>
 <label for="worker">Адрес вашего воркера и тема, если сценарий пишет Gemini</label>
 <input id="worker" value="https://video-radar-api.bahmetevdanil2005.workers.dev"><input id="topic" placeholder="Тема ролика" aria-label="Тема ролика">
-<button id="ai">Написать сценарий</button><button id="shuffle">Собрать новый вариант</button>
+<button id="ai">Написать сценарий</button><button id="directAI">Подобрать оформление по смыслу</button><button id="shuffle">Собрать новый вариант</button>
 <div class="row"><button id="voice">Создать озвучку</button><select id="voiceName" aria-label="Голос"><option>Kore</option><option>Charon</option><option>Aoede</option><option>Fenrir</option><option>Puck</option></select></div><p id="voiceStatus">Озвучка не создана</p><p id="plan"></p>
 </section>
 <section>
@@ -46,42 +46,71 @@ const A=mk(),B=mk();
 const clamp=x=>Math.max(0,Math.min(1,x)),eo=x=>1-(1-clamp(x))**3,sm=x=>(x=clamp(x))*x*(3-2*x);
 const back=x=>{x=clamp(x);return 1+2.7*(x-1)**3+1.7*(x-1)**2};
 let voices=[],voiceScript='',voiceNodes=[],choices=[],bgs=[],trs=[];
-let logo=null,pics=[],scenes=[],dur=30,hue=88,autoScenes=[];
+let logo=null,pics=[],scenes=[],dur=30,hue=88,autoScenes=[],directedPlan=[],directedScript="";
 const col=(s,l,a=1)=>`hsla(${hue},${s}%,${l}%,${a})`;
 const font=s=>`900 ${s}px Montserrat,system-ui,sans-serif`;
 
-/* Случайная режиссура сохраняется до пересборки: просмотр и экспорт совпадают. */
+/* Подбор сохраняется между просмотром и экспортом. */
 function pickDifferent(pool,previous){const options=pool.length>1?pool.filter(x=>x!==previous):pool;return options[Math.floor(Math.random()*options.length)]}
+const textModes=['run','subFocus','subArcRight','subOne','subArcDown','subSplit','subArcLeft','subBall','subPoster','subArcCircle','subStack','subVertical','subPhrase'];
+function visualCatalog(){
+ const group=ids=>ids.filter(id=>T[id]&&(id!=='object'||pics.length)&&(id!=='cta'||$('contact').value.trim())&&(id!=='reveal'||$('brand').value.trim())).map(id=>({id,name:animationNames[id]||id}));
+ return {subtitles:group(animationGroups['Субтитры']),accents:group(animationGroups['Акцент текста']),infographics:group(animationGroups['Инфографика']),brand:group(animationGroups['Бренд']),backgrounds:BG.map((b,i)=>({id:'bg'+i,name:GROUPS[Math.floor(i/8)][0]+' — '+b[0]})),transitions:animationGroups['Переходы'].map(id=>({id,name:animationNames[id]}))};
+}
+function sourceContains(source,fragment){source=source.toLowerCase();fragment=fragment.toLowerCase();let at=-1;while((at=source.indexOf(fragment,at+1))>=0){const left=source[at-1]||'',right=source[at+fragment.length]||'';if(!(/\d/.test(fragment[0])&&/\d/.test(left))&&!(/\d/.test(fragment.at(-1))&&/\d/.test(right)))return true}return false}
+function validItems(items,plain){return(Array.isArray(items)?items:[]).filter(x=>typeof x==='string'&&x.trim()&&sourceContains(plain,x.trim())).map(x=>x.trim()).slice(0,6)}
+function infographicAllowed(type,plain,items){
+ if(!type.startsWith('ig'))return true;
+ const numeric=items.filter(x=>/\d/.test(x)),all=(plain.match(/\d+(?:[.,]\d+)?/g)||[]);
+ if(type==='igBig')return all.length>0;
+ if(['igGauge','igRings'].includes(type))return numeric.length>0&&numeric.every(x=>/%/.test(x));
+ if(type==='igDonut'){if(numeric.length<2||numeric.some(x=>!/%/.test(x)))return false;const total=numeric.reduce((n,x)=>n+Number((x.match(/\d+(?:[.,]\d+)?(?=\s*%)/)||['0'])[0].replace(',','.')),0);return Math.abs(total-100)<.1}
+ if(['igBars','igRows','igLine'].includes(type))return numeric.length>=2;
+ if(type==='igVersus')return items.length>=2;
+ if(type==='igFunnel')return false; // Фиксированная форма не кодирует значения из сценария.
+ return items.length>=2;
+}
+function fallbackVisual(plain,list,i,prev){
+ const numbers=(plain.match(/\d+(?:[.,]\d+)?/g)||[]).length;
+ if(list.length>1){if(numbers>=2&&list.filter(x=>/\d/.test(x)).length>=2)return /год|месяц|недел|динамик|рост|сниз/i.test(plain)?'igLine':'igBars';return /шаг|этап|сначала|затем|процесс/i.test(plain)?'igSteps':'igCheck'}
+ if(numbers)return 'igBig';
+ const pool=textModes.filter(id=>T[id]);return pickDifferent(pool,prev?.type);
+}
 function direct(){
-  const lines=$('script').value.split('\n').map(s=>s.trim()).filter(Boolean).slice(0,16);
-  dur=Math.max(10,Math.min(90,+$('sec').value||30));hue=+$('pal').value;
-  const brand=$('brand').value.trim().toLowerCase();let pic=0;
-  scenes=lines.map((line,i)=>{
-    const plain=line.replace(/[\[\]]/g,''),list=(plain.includes(':')?plain.split(':').slice(1).join(':'):'').split(',').map(s=>s.trim()).filter(Boolean);
-    const candidates=[...animationGroups['Субтитры'],...animationGroups['Акцент текста']];
-    // Инфографику выбираем для явно заданного списка или числовых данных.
-    if(list.length>1||/\d/.test(plain))candidates.push(...animationGroups['Инфографика'].filter(id=>id.startsWith('ig')));
-    if(pics.length)candidates.push('object');
-    if(brand&&plain.toLowerCase().includes(brand))candidates.push('reveal');
-    if(i===lines.length-1&&$('contact').value.trim()&&/подключ|перейд|узнай|закаж|свяж|попроб|подпис/i.test(plain))candidates.push('cta');
-    if(!autoScenes[i])autoScenes[i]={};const auto=autoScenes[i],prev=autoScenes[i-1];
-    if(!candidates.includes(auto.type))auto.type=pickDifferent(candidates,prev?.type);
-    if(auto.bg===undefined)auto.bg=pickDifferent(BG.map((_,n)=>n),prev?.bg);
-    if(!auto.move)auto.move=pickDifferent(['left','up','zoom','iris'],prev?.move);
-    let type=choices[i]||auto.type;if(type==='object'&&!pics.length)type=auto.type;
-    if((type==='swap'||type==='cards')&&!list.length)list.push(plain);
-    const scene={type,line,list,head:plain.split(':')[0],weight:2+plain.split(/\s+/).length*.28+(list.length>1?1:0),dark:true,background:bgs[i]??auto.bg};
-    if(type==='object')scene.pic=pics[pic++%pics.length];return scene;
-  });
-  autoScenes.length=lines.length;
-  const total=scenes.reduce((n,s)=>n+s.weight,0);let t=0;
-  const voiced=voiceScript===$('script').value&&voices.length===scenes.length;
-  scenes.forEach((s,i)=>{s.a=t;s.d=voiced?voices[i].duration+.35:s.weight/total*dur;t+=s.d;s.move=trs[i]||autoScenes[i].move});
-  if(voiced)dur=t;
-  const sel=$('sceneChoice'),old=sel.value;sel.replaceChildren(...lines.map((l,i)=>new Option(`${i+1}. ${l.replace(/[\[\]]/g,'').slice(0,50)}`,i)));if(+old<lines.length)sel.value=old||0;
-  const mv={left:'сдвиг влево',up:'сдвиг вверх',zoom:'наезд',iris:'круг'};
-  $('plan').textContent=scenes.length?scenes.map((s,i)=>`${s.a.toFixed(1)} с: ${animationNames[s.type]||s.type} · ${BG[s.background][0]}${i?' · '+mv[s.move]:''}`).join('\n'):'Введите сценарий, чтобы собрать видео.';
-  if(scenes.length)draw(+$('seek').value/1000*dur);else{g.fillStyle='#fff';g.fillRect(0,0,W,H)}
+ const lines=$('script').value.split('\n').map(s=>s.trim()).filter(Boolean).slice(0,16);dur=Math.max(10,Math.min(90,+$('sec').value||30));hue=+$('pal').value;
+ let pic=0;const hasPlan=directedScript===$('script').value;
+ scenes=lines.map((line,i)=>{
+  const plain=line.replace(/[\[\]]/g,''),parsed=(plain.includes(':')?plain.split(':').slice(1).join(':'):'').split(',').map(s=>s.trim()).filter(Boolean);
+  const recommendation=hasPlan?directedPlan[i]:null,items=validItems(recommendation?.items,plain),list=items.length?items:parsed;
+  if(!autoScenes[i])autoScenes[i]={};const auto=autoScenes[i],prev=autoScenes[i-1];
+  const wanted=recommendation?.visual,known=wanted&&T[wanted]&&Object.values(animationGroups).some(group=>group.includes(wanted));
+  const permitted=known&&infographicAllowed(wanted,plain,list)&&(wanted!=='object'||pics.length)&&(wanted!=='reveal'||$('brand').value.trim())&&(wanted!=='cta'||$('contact').value.trim());
+  if(permitted)auto.type=wanted;
+  else if(!auto.type||!T[auto.type]||!infographicAllowed(auto.type,plain,list))auto.type=fallbackVisual(plain,list,i,prev);
+  const bi=Number((recommendation?.background||'').replace(/^bg/,''));if(/^bg\d+$/.test(recommendation?.background||'')&&BG[bi])auto.bg=bi;
+  if(auto.bg===undefined)auto.bg=pickDifferent(BG.map((_,n)=>n),prev?.bg);
+  const tr=(recommendation?.transition||'').replace(/^tr/,'');if(['left','up','zoom','iris'].includes(tr))auto.move=tr;
+  if(!auto.move)auto.move=pickDifferent(['left','up','zoom','iris'],prev?.move);
+  let type=choices[i]||auto.type;if(type==='object'&&!pics.length)type=auto.type;
+  if((type==='swap'||type==='cards')&&!list.length)list.push(plain);
+  const scene={type,line,list,head:plain.split(':')[0],weight:2+plain.split(/\s+/).length*.28+(list.length>1?1:0),dark:true,background:bgs[i]??auto.bg};
+  if(type==='object')scene.pic=pics[pic++%pics.length];return scene;
+ });
+ autoScenes.length=lines.length;const total=scenes.reduce((n,s)=>n+s.weight,0);let t=0;const voiced=voiceScript===$('script').value&&voices.length===scenes.length;
+ scenes.forEach((s,i)=>{s.a=t;s.d=voiced?voices[i].duration+.35:s.weight/total*dur;t+=s.d;s.move=trs[i]||autoScenes[i].move});if(voiced)dur=t;
+ const sel=$('sceneChoice'),old=sel.value;sel.replaceChildren(...lines.map((l,i)=>new Option(`${i+1}. ${l.replace(/[\[\]]/g,'').slice(0,50)}`,i)));if(+old<lines.length)sel.value=old||0;
+ const mv={left:'сдвиг влево',up:'сдвиг вверх',zoom:'наезд',iris:'круг'};
+ $('plan').textContent=scenes.length?scenes.map((s,i)=>`${s.a.toFixed(1)} с: ${animationNames[s.type]||s.type} · ${BG[s.background][0]}${i?' · '+mv[s.move]:''}`).join('\n'):'Введите сценарий, чтобы собрать видео.';
+ if(scenes.length)draw(+$('seek').value/1000*dur);else{g.fillStyle='#fff';g.fillRect(0,0,W,H)}
+}
+async function requestDirection(){
+ const url=$('worker').value.trim().replace(/\/+$/,''),script=$('script').value,lines=script.split('\n').map(x=>x.trim()).filter(Boolean).slice(0,16);
+ if(!url||!lines.length)throw Error('Укажите адрес воркера и введите сценарий.');
+ const r=await fetch(url+'/direct',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({scenes:lines,catalog:visualCatalog()})});const data=await r.json();if(!r.ok)throw Error(data.error||'HTTP '+r.status);
+ if(script!==$('script').value)throw Error('Сценарий изменился во время подбора. Запустите подбор ещё раз.');
+ if(!Array.isArray(data.scenes))throw Error('Воркер не вернул монтажный план.');
+ const plan=[];data.scenes.forEach(x=>{if(Number.isInteger(x.index)&&x.index>=0&&x.index<lines.length)plan[x.index]=x});
+ if(!plan.some(Boolean))throw Error('Воркер не вернул варианты сцен.');directedPlan=plan;directedScript=script;autoScenes=[];direct();return plan.filter(Boolean).length;
 }
 
 /* рисование */
@@ -573,13 +602,14 @@ async function run(record){
 $('play').onclick=()=>raf?stop():run(false);
 $('rec').onclick=()=>run(true).catch(e=>{$('rec').disabled=false;$('msg').textContent='Не удалось записать: '+e.message+'. Откройте файл в свежем Chrome.'});
 $('seek').oninput=()=>{stop();draw(+$('seek').value/1000*(dur-.001))};
-['script','brand','contact','sec','pal'].forEach(id=>$(id).oninput=()=>{stop();if(id==='script'){voices=[];voiceScript='';$('voiceStatus').textContent='Сценарий изменён — создайте озвучку заново.'}direct()});
+['script','brand','contact','sec','pal'].forEach(id=>$(id).oninput=()=>{stop();if(id==='script'){directedPlan=[];directedScript='';autoScenes=[];voices=[];voiceScript='';$('voiceStatus').textContent='Сценарий изменён — создайте озвучку заново.'}direct()});
 $('shuffle').onclick=()=>{stop();autoScenes=[];direct();$('msg').textContent=scenes.length?'Новый вариант собран. Выбранные вручную элементы сохранены.':'Введите сценарий для сборки видео.'};
 
 const load=f=>new Promise((ok,no)=>{const i=new Image();i.onload=()=>ok(i);i.onerror=no;i.src=URL.createObjectURL(f)});
 $('logo').onchange=async e=>{if(e.target.files[0])logo=await load(e.target.files[0]);stop();direct()};
 $('pics').onchange=async e=>{pics=await Promise.all([...e.target.files].map(load));stop();direct()};
 
+$('directAI').onclick=async()=>{$('directAI').disabled=true;$('msg').textContent='Подбираю оформление сцен по смыслу…';try{stop();const count=await requestDirection();$('msg').textContent=`Оформление подобрано для ${count} сцен. Проверьте план и данные.`}catch(e){$('msg').textContent='Не удалось подобрать оформление: '+e.message+'. Проверьте, что развёрнут обновлённый воркер.'}finally{$('directAI').disabled=false}};
 $('ai').onclick=async()=>{
   const url=$('worker').value.trim().replace(/\/+$/,''),prompt=$('topic').value.trim();
   if(!url||!prompt){$('msg').textContent='Укажите адрес воркера и тему ролика.';return}
@@ -587,7 +617,7 @@ $('ai').onclick=async()=>{
   try{
     const r=await fetch(url+'/script',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({prompt,seconds:+$('sec').value})});
     const d=await r.json();if(!r.ok)throw Error(d.error||'HTTP '+r.status);
-    choices=[];bgs=[];trs=[];autoScenes=[];voices=[];voiceScript='';$('script').value=d.segments.map(x=>x.text.replace(/\n/g,' ')).join('\n');stop();direct();$('msg').textContent='Сценарий готов. Проверьте факты перед записью.';
+    choices=[];bgs=[];trs=[];autoScenes=[];directedPlan=[];directedScript='';voices=[];voiceScript='';$('script').value=d.segments.map(x=>x.text.replace(/\n/g,' ')).join('\n');stop();direct();$('msg').textContent='Сценарий готов. Подбираю оформление…';try{await requestDirection();$('msg').textContent='Сценарий и оформление готовы. Проверьте факты и план.'}catch(e){$('msg').textContent='Сценарий готов. Подбор по смыслу недоступен: '+e.message+'. Обновите воркер; пока используется локальный подбор.'}
   }catch(e){$('msg').textContent='Сценарий не получен: '+e.message}
   $('ai').disabled=false;
 };

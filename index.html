@@ -3699,7 +3699,9 @@ const mockDefs=[
  ['card','Оплата картой','Телефон','оплат.*(?:карт|телефон)|плат[её]ж.*карт', 'card'],
  ['upload','Загрузка файла','Телефон','загруз.*(?:файл|фото|документ)|прикреп.*файл', 'upload'],
  ['calendar','Планирование встречи','Телефон','запис.*(?:встреч|календар)|календар.*встреч', 'calendar'],
- ['settings','Настройки приложения','Телефон','настройк.*(?:приложен|телефон)|(?:приложен|телефон).*настройк', 'settings']
+ ['settings','Настройки приложения','Телефон','настройк.*(?:приложен|телефон)|(?:приложен|телефон).*настройк', 'settings'],
+ ['phoneoff','iPhone · выключенный экран','Телефон','айфон|iphone|смартфон','off'],
+ ['laptopoff','Ноутбук · выключенный экран','Браузер','ноутбук|macbook|макбук','off']
 ].map(([key,name,group,pattern,kind])=>({id:'mock'+key,name,group,match:new RegExp(pattern,'iu'),kind}));
 const mockById=new Map(mockDefs.map(x=>[x.id,x]));
 for(const def of mockDefs){animationNames[def.id]=def.name;sceneCharts.push(def.id)}
@@ -3725,85 +3727,13 @@ function mockText(line,preview){
  const tail=line.replace(/[\[\]]/g,'').split(':').slice(1).join(':').trim().replace(/[.!?…]+$/u,'');
  return tail&&tail.length<=76?tail:'';
 }
+let deviceRenderer=null,deviceError=null;
+const deviceReady=import('./models/device-engine.js').then(m=>{deviceRenderer=m.renderDevice;draw(currentTime)}).catch(e=>{deviceError=e;console.error('Не удалось загрузить 3D-модели',e)});
 function drawMock(c,s,u,def){
  const start=s.preview?0:s.infographic?.start||0,t=Math.max(0,u-start),duration=s.preview?6:Math.max(1,s.d-start);
- const progress=eo(t/.65),out=sm((duration-t)/.26),content=mockText(s.line,s.preview);
- const typed=(text,from=0,speed=14)=>text.slice(0,Math.max(0,Math.floor((t-from)*speed)));
- const rr=(x,y,w,h,r,fill)=>{if(w<=0||h<=0)return;c.fillStyle=fill;c.beginPath();c.roundRect(x,y,w,h,r);c.fill()};
- const text=(str,x,y,size,color='#e7eaf3',align='left',max=300)=>{c.fillStyle=color;c.font='500 '+size+'px system-ui,sans-serif';c.textAlign=align;c.textBaseline='middle';c.fillText(str,x,y,max)};
- const line=(x,y,w,color='#334056',height=5)=>rr(x,y,w,height,height/2,color);
- const dot=(x,y,r,color)=>{c.fillStyle=color;c.beginPath();c.arc(x,y,r,0,Math.PI*2);c.fill()};
- const accent=col(87,60),soft=col(80,42),device=def.group==='Телефон';
- c.save();c.globalAlpha*=progress*out;
- c.translate(360,640+24*(1-progress)+5*Math.sin(t*1.1));c.scale(.93+.07*progress,.93+.07*progress);
- // Тень и металлический контур с многослойным стеклом.
- c.save();c.shadowColor='#000b';c.shadowBlur=44;c.shadowOffsetY=25;
- if(device)rr(-206,-335,412,670,62,'#151c2d');else rr(-310,-218,620,436,26,'#1c2535');c.restore();
- if(device){
-  const edge=c.createLinearGradient(-210,0,210,0);edge.addColorStop(0,'#798597');edge.addColorStop(.04,'#273347');edge.addColorStop(.48,'#111a28');edge.addColorStop(.96,'#526174');edge.addColorStop(1,'#aab7c4');
-  rr(-204,-334,408,668,61,edge);rr(-195,-326,390,652,54,'#050810');
-  c.save();c.beginPath();c.roundRect(-184,-315,368,630,44);c.clip();rr(-184,-315,368,630,0,'#101725');
-  const g=c.createLinearGradient(0,-315,200,315);g.addColorStop(0,'#233047');g.addColorStop(.5,'#111a29');g.addColorStop(1,'#080e19');c.fillStyle=g;c.fillRect(-184,-315,368,630);
-  text('9:41',-155,-277,14,'#f8fafc');text('●  ▰',150,-277,13,'#f8fafc','right');
-  rr(-60,-310,120,31,18,'#030507');dot(33,-295,4,'#243348');
-  line(-156,-244,312,'#ffffff14',1);
-  if(['message','reply','prompt','search'].includes(def.kind)){
-   let head=def.kind==='prompt'?'Ассистент':def.kind==='search'?'Поиск':'Сообщения';
-   dot(-145,-210,17,accent);text(head,-117,-210,17,'#f4f6fb');text('•••',150,-210,17,'#b7c3d4','right');
-   line(-162,-181,324,'#ffffff14',1);
-   if(def.kind==='reply'){
-    rr(-158,-151,248,62,20,'#2d384c');text('Сообщение',-140,-120,16,'#cbd4e4');
-    if(t>1.3){rr(15,-60,142,44,21,soft);for(let i=0;i<3;i++)dot(48+i*25,-38+3*Math.sin(t*6-i),4,'#fff')}
-   }
-   if(def.kind==='prompt'){rr(-157,-145,314,54,18,'#263448');text('Новый запрос',-137,-118,15,'#c7d2e3')}
-   if(def.kind==='search'){rr(-157,-143,314,55,18,'#29364a');text('⌕',-139,-115,24,'#c6d3e6')}
-   const x=def.kind==='search'?-107:-137,y=def.kind==='search'?-115:218;
-   if(content){let shown=typed(content,.55,13);text(shown,x,y,15,'#edf4ff','left',def.kind==='search'?246:238);if(shown.length<content.length&&Math.floor(t*2)%2===0)text('|',x+Math.min(230,shown.length*8),y,16,accent)}
-   else text(def.kind==='search'?'Поиск':def.kind==='prompt'?'Введите запрос…':'Написать сообщение…',x,y,15,'#8e9db2','left',235);
-   if(def.kind==='message'&&content&&t>1+content.length/13){rr(-35,-95,192,50,20,soft);text(content,-17,-70,15,'#fff','left',155)}
-   rr(-157,190,314,56,28,'#29364a');if(def.kind!=='search'){if(content)text(typed(content,.55,13),-137,218,15,'#fff','left',235);else text(def.kind==='prompt'?'Введите запрос…':'Сообщение…',-137,218,15,'#9dacbf');dot(130,218,17,accent);text('↑',130,217,20,'#0e1621','center')}
-  }else if(def.kind==='notify'){
-   const y=-140+50*(1-eo((t-.3)/.6));rr(-158,y,316,106,22,'#d7e5f4');dot(-128,y+32,18,accent);text('Уведомление',-98,y+29,15,'#142131');line(-138,y+56,232,'#8da0b4',5);line(-138,y+72,164,'#a4b2c1',5);
-  }else if(def.kind==='profile'){
-   dot(0,-128,58,accent);dot(0,-142,20,'#d8e6f4');rr(-33,-112,66,34,17,'#d8e6f4');text('Профиль',0,-43,19,'#fff','center');for(let i=0;i<3;i++){line(-145+i*104,3,75);line(-135+i*104,22,55)}
-   rr(-145,55,290,38,19,soft);text('Открыть профиль',0,74,14,'#fff','center');
-  }else if(def.kind==='feed'||def.kind==='video'){
-   if(def.kind==='video'){rr(-153,-195,306,416,24,'#2f4055');const gr=c.createLinearGradient(0,-195,0,221);gr.addColorStop(0,col(50,44));gr.addColorStop(1,'#101b33');c.fillStyle=gr;c.fillRect(-153,-195,306,416);c.beginPath();c.moveTo(-19,-38);c.lineTo(32,-10);c.lineTo(-19,18);c.closePath();c.fillStyle='#fff';c.fill()}
-   else{c.save();c.translate(0,-Math.min(110,Math.max(0,t-.65)*42));for(let i=0;i<3;i++){let y=-185+i*215;rr(-154,y,308,194,20,'#25354b');dot(-125,y+28,13,accent);line(-102,y+22,92,'#93a4ba');rr(-135,y+53,270,100,14,i%2?col(40,38):'#3a5674');line(-135,y+170,110,'#8494a9')}c.restore()}
-  }else if(def.kind==='card'){
-   rr(-154,-163,308,177,23,soft);text('••••  ••••  ••••',-128,-82,20,'#fff');rr(-154,66,308,60,30,accent);text(t>1.8?'Готово':'Оплатить',0,96,17,'#102235','center');
-  }else if(def.kind==='upload'){
-   rr(-149,-153,298,210,24,'#25354a');text('↑',0,-86,64,accent,'center');text('Файл',0,-28,18,'#dce7f3','center');rr(-132,101,264,12,6,'#35445c');rr(-132,101,264*sm((t-.5)/2),12,6,accent);
-  }else if(def.kind==='calendar'){
-   text('Календарь',0,-207,19,'#fff','center');['ПН','ВТ','СР','ЧТ','ПТ','СБ','ВС'].forEach((v,i)=>text(v,-135+i*45,-155,11,'#899ab0','center'));
-   for(let i=0;i<28;i++){const x=-135+i%7*45,y=-120+Math.floor(i/7)*50;if(i===16&&t>1)dot(x,y,18,accent);text(String(i+1),x,y,14,'#f1f5fa','center')}
-  }else{
-   text('Настройки',0,-210,19,'#fff','center');
-   for(let i=0;i<4;i++){const y=-160+i*83;dot(-132,y,18,i%2?soft:accent);line(-102,y-10,130,'#a0afc4',5);line(-102,y+8,78,'#5d7089',4);rr(80,y-13,67,28,14,i===1&&t>1?accent:'#43536b');dot(i===1&&t>1?131:95,y+1,11,'#f4f8fc')}
-  }
-  rr(-56,294,112,5,3,'#e1e8f1');c.restore();
- }else{
-  rr(-302,-208,604,416,20,'#0c1320');rr(-302,-208,604,46,[20,20,0,0],'#273347');
-  ['#fb6a6a','#f7c65a','#63d997'].forEach((v,i)=>dot(-272+i*22,-185,7,v));
-  rr(-172,-198,349,25,12,'#151f30');text(def.kind==='browser'?'Поиск в интернете':'Рабочее пространство',0,-186,12,'#94a3b7','center');
-  if(def.kind==='browser'){
-   text('Поиск',0,-87,26,'#eef5ff','center');rr(-220,-43,440,48,24,'#2a394f');
-   text(content?typed(content,.5,14):'Введите запрос…',-199,-19,15,'#ccd8e7','left',380);
-   for(let i=0;i<3;i++){line(-205,44+i*39,130+i*48,'#41546e',6);line(-205,57+i*39,270,'#2c3b50',4)}
-  }else if(def.kind==='desktop'){
-   rr(-300,-160,118,367,0,'#151f30');for(let i=0;i<5;i++)line(-281,-123+i*35,70+(i%2)*20,'#41546c',6);
-   dot(-83,-92,18,accent);text('Ассистент',-53,-92,18,'#f5f8ff');
-   rr(-91,71,344,67,22,'#2c3b50');text(content?typed(content,.5,14):'Введите запрос…',-71,104,15,'#d2ddeb','left',275);
-  }else if(def.kind==='dashboard'){
-   for(let j=0;j<3;j++){rr(-264+j*178,-137,158,92,16,'#202e42');line(-246+j*178,-112,84,'#8193aa');line(-246+j*178,-83,54,accent,10)}
-   for(let j=0;j<7;j++)rr(-243+j*72,128-(j%3)*36,36,45+(j%3)*36,8,soft);
-  }else{
-   for(let i=0;i<7;i++)line(-230,-125+i*36,Math.min(405,75+(i*53)%260)*sm((t-i*.22)/.4),'#9db0c7',6);
-   if(content)text(typed(content,.4,14),-225,150,15,'#e2edf7','left',425);
-  }
-  rr(-80,210,160,12,5,'#617086');rr(-146,222,292,12,6,'#334155');
- }
- c.restore();
+ if(!deviceRenderer){c.save();c.fillStyle='#fff';c.font='600 25px system-ui';c.textAlign='center';c.fillText(deviceError?'Не удалось загрузить 3D-модель':'Загрузка 3D-модели…',360,640);c.restore();return}
+ const img=deviceRenderer(def.group,t,def.kind==='message'?'chat':def.kind,mockText(s.line,s.preview));
+ c.save();c.globalAlpha*=sm(t/.55)*sm((duration-t)/.3);c.drawImage(img,0,0,720,1280);c.restore();
 }
 for(const def of mockDefs)T[def.id]=(c,s,u)=>drawMock(c,s,u,def);
 
@@ -3966,6 +3896,7 @@ async function prepareMp4(type){
 let starting=false;
 async function run(record){
   if(starting)return;
+  if(scenes.some(s=>s.infographic?.mock)){await deviceReady;if(!deviceRenderer){$('msg').textContent='Не удалось загрузить 3D-модели. Проверьте подключение к интернету.';return}}
   stop();direct();
   if(scenes.length&&($('autoMaterials').checked||materialTask)){
    const script=$('script').value;

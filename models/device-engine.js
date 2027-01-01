@@ -10,9 +10,10 @@ const rr=(x,y,w,h,r,f)=>{c.fillStyle=f;c.beginPath();c.roundRect(x,y,w,h,r);c.fi
 const tx=(s,x,y,size,color='#f4f6fb')=>{c.font='500 '+size+'px system-ui';c.fillStyle=color;c.textAlign='left';c.textBaseline='middle';c.fillText(s,x,y,650)};
 rr(0,0,W,H,0,'#101722');rr(0,0,W,phone?155:70,0,'#233650');tx(phone?'9:41':'●   ●   ●',40,45,24);
 const blue='#2aabee',prompt=kind==='prompt'||kind==='desktop';
-if(kind==='chat'||kind==='reply'||prompt||kind==='search'||kind==='desktop'){
+if(kind==='chat'||kind==='reply'||prompt||kind==='search'||kind==='browser'||kind==='desktop'){
 rr(0,phone?155:70,W,80,0,'#1d2b40');rr(36,phone?176:90,40,40,20,prompt?'#18a785':blue);
-tx(prompt?'Ассистент':kind==='search'?'Поиск':'Telegram',94,phone?197:111,27);
+tx(prompt?'Ассистент':kind==='search'||kind==='browser'?'Поиск':'Telegram',94,phone?197:111,27);
+if(!prompt&&kind!=='search'&&kind!=='browser'){c.fillStyle='#fff';c.beginPath();let y=phone?176:90;c.moveTo(44,y+19);c.lineTo(68,y+10);c.lineTo(62,y+32);c.lineTo(55,y+25);c.lineTo(51,y+29);c.lineTo(51,y+23);c.closePath();c.fill()}
 const by=phone?H-180:H-105;rr(25,by,710,82,35,'#25364c');
 const val=content|| (prompt?'Введите запрос…':'Сообщение…');tx(val.slice(0,Math.max(0,Math.floor((t-.35)*15))),50,by+41,25);
 rr(654,by+12,55,55,28,blue);tx('↑',674,by+39,30);

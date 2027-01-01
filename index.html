@@ -391,7 +391,7 @@ function renderSceneText(c,s,u){
  if(s.infographic){
   // Полоса над графиком. У лучей и пружин запас учитывает максимальный размах.
   const scale=segment.type==='acRays'?.68:isAccent?.8:.86;
-  const lift=chartLift(s,u);
+  const lift=fixedCaption(segment.type)?1:chartLift(s,u);
   c.translate(W/2,640-458*lift);c.scale(scale,scale);c.translate(-W/2,-H/2);
  }else if(isAccent){
   const scale=({acRays:.7,acBrackets:.88,acPop:.83,acDim:.83})[segment.type]||.97;
@@ -417,25 +417,56 @@ function chartLift(s,u){
  const start=s.infographic.start;
  return start<.35?1:sm((u-start+.34)/.34);
 }
-// Повторяем координаты камеры текстовой нити для движения фона с параллаксом.
-function threadOffset(type,part,d,u){
- const n=captionUnits(part.replace(/[\[\]]/g,'').trim().split(/\s+/).filter(Boolean)).length;if(n<2||!type.startsWith('subArc'))return {x:0,y:0};
-  const seg=threadStep(d,n),cur=Math.min(n-1,Math.floor(Math.max(0,u)/seg)),k=cur<n-1?sm((u/seg-cur-.15)/.7):0;
- if(type==='subArcCircle'){const step=Math.min(.75,6.283/n),R=Math.max(1100,n*850/6.283),a=-1.5708+(cur+k)*step;return {x:R*Math.cos(a)-R*Math.cos(-1.5708),y:R*Math.sin(a)-R*Math.sin(-1.5708)}}
- if(type==='subArcDown')return {x:0,y:(cur+k)*850};const sign=type==='subArcLeft'?-1:1,height=type==='subArcLeft'?360:-260;return {x:(cur+k)*1300*sign,y:(cur%2)*height+(cur<n-1?((cur+1)%2-cur%2)*height*k:0)};
+const fixedCaption=id=>id.startsWith('subArc')||id.startsWith('subBall');
+// Шкала движения общая для маркера и фоновой камеры. Надписи не зависят от координат камеры.
+function markerPhase(id,d,n,u){
+ const ball=id.startsWith('subBall'),step=ball?ballStep(d,n):threadStep(d,n);
+ const time=Math.max(0,(u-(ball?.4:0))/step);
+ const i=Math.min(n-1,Math.floor(time)),f=i===n-1?0:time-i;
+ return {i,f,step,progress:i+(ball?sm(f):sm((f-.15)/.7))};
 }
-function backgroundMotion(s,u){let x=0,y=0;for(let i=0;i<s.segments.length;i++){const part=s.segments[i];if(u<part.a)break;const rate=animationRate(part.type),offset=threadOffset(part.type,s.parts[i],part.d*rate,Math.min(part.d,Math.max(0,u-part.a))*rate);const parallax=.35/Math.max(1,(tokens(s.parts[i]).length-1)/2);x+=offset.x*parallax;y+=offset.y*parallax}const limit=longThread(s)?1.35:.65;return {x:Math.max(-W*limit,Math.min(W*limit,x)),y:Math.max(-H*limit,Math.min(H*limit,y))}}
-function longThread(s){return s.segments.some((segment,i)=>segment.type.startsWith('subArc')&&tokens(s.parts[i]).length>2)}
+function backgroundMotion(s,u){
+ let x=0,y=0,zoom=0;
+ function travel(id,d,n,t){
+  if(n<2)return;
+  const {progress}=markerPhase(id,d,n,t),p=progress/(n-1);
+  const a=p*Math.PI*2,hop=Math.sin(progress*Math.PI)**2;
+  if(id==='subArcCircle'){x+=116*Math.sin(a);y+=116*(1-Math.cos(a))}
+  else if(id==='subArcDown')y+=390*p;
+  else if(id.startsWith('subArc')){
+   const sign=id==='subArcLeft'?-1:1;
+   x+=sign*258*p;y+=sign*76*Math.sin(a)+38*hop;
+  }else{
+   const stair=id==='subBallUp'?-1:id==='subBallDown'?1:0;
+   x+=216*p;y+=240*stair*p-62*hop;
+  }
+  zoom+=.044*hop;
+ }
+ if(s.preview)travel(s.type,s.d,s.count,u);
+ else for(const seg of s.segments){
+  if(u<seg.a)break;
+  if(!fixedCaption(seg.type))continue;
+  const rate=animationRate(seg.type);
+  travel(seg.type,seg.d*rate,seg.cues.length,Math.min(seg.d,u-seg.a)*rate);
+ }
+ // Ограничиваем сдвиг плавно, сохраняя запас за всеми четырьмя краями кадра.
+ return {x:146*Math.tanh(x/146),y:260*Math.tanh(y/260),scale:1.43+zoom};
+}
 function paintBackground(c,s,u){
  c.save();
- if(s.white)fill(c,'#fff');
- else if(s.background!==undefined){
-  if(!s.preview&&s.segments?.some(segment=>segment.type.startsWith('subArc'))){
-   const offset=backgroundMotion(s,u),scale=longThread(s)?3.8:2.6;
-   c.translate(W/2-offset.x,H/2-offset.y);c.scale(scale,scale);c.translate(-W/2,-H/2);
+ const motion=s.preview?fixedCaption(s.type):s.segments?.some(seg=>fixedCaption(seg.type));
+ if(motion){
+  const {x,y,scale}=backgroundMotion(s,u);
+  c.translate(W/2-x,H/2-y);c.scale(scale,scale);c.translate(-W/2,-H/2);
+ }
+ if(s.white){
+  fill(c,'#fff');
+  if(motion){
+   // На светлой демонстрационной подложке видна траектория камеры.
+   for(let y=0;y<=H;y+=44)for(let x=0;x<=W;x+=44)dot(c,x,y,2.4,'#cbd2d8');
   }
-  BG[s.background][2](c,s.a+u);
- }else bg(c,s.a+u,s.dark);
+ }else if(s.background!==undefined)BG[s.background][2](c,s.a+u);
+ else bg(c,s.a+u,s.dark);
  c.restore();
  if(s.infographic){
   c.save();fill(c,`rgba(3,8,14,${.3*chartLift(s,u)})`);c.restore();
@@ -446,7 +477,7 @@ function paintForeground(c,s,u){
  const chart=s.preview?s.type:s.infographic?.id;
  if(sceneCharts.includes(chart)){
   if(!s.preview&&u>=s.infographic.start)T[chart](c,{...s,list:s.infographic.items},u);
- }else{
+ }else if(!fixedCaption(s.preview?s.type:activeSegment(s,u).segment.type)){
   const z=1+Math.min(.055,Math.max(0,u)*.012);c.translate(360,640);c.scale(z,z);c.translate(-360,-640);
  }
  if(s.preview){
@@ -524,7 +555,12 @@ const BG=GROUPS.flatMap(([group,f,names])=>names.split(',').map((name,n)=>[name,
 
 // Длительность в секундах. Для мягких раскрытий поле задаёт порядок проявления фона.
 const TRANSITIONS={
- trfade:  {group:'Свет',name:'Растворение',seconds:.82},
+ trfade:  {group:'Базовые',name:'Растворение',seconds:.82},
+ trnight: {group:'Базовые',name:'Через затемнение',seconds:.96,veil:'#06080f',opacity:.98},
+ trwarm:  {group:'Базовые',name:'Тёплый свет',seconds:1.04,veil:'#ffd7aa',opacity:.42,blur:.64},
+ trsoft:  {group:'Базовые',name:'Расфокус',seconds:.98,blur:1},
+ trpull:  {group:'Базовые',name:'Мягкий отъезд',seconds:1.15,pull:.46},
+ trglide: {group:'Базовые',name:'Скольжение',seconds:1.1,x:.14,y:-.04},
  trfocus: {group:'Свет',name:'Смена фокуса',seconds:1.04,blur:.98,zoom:.51,pull:.25,field:(x,y)=>x-y},
  trglow:  {group:'Свет',name:'Северное сияние',seconds:1.16,light:.36,y:.14,moving:true,field:(x,y,r,a,p)=>x+.43*Math.sin(2.2*y+p*4)},
  trdusk:  {group:'Свет',name:'Бархатная тень',seconds:1.12,shade:.69,turn:.22,pull:.48,field:(x,y)=>Math.hypot(x-1.6,y+1.9)},
@@ -534,7 +570,10 @@ const TRANSITIONS={
  trorbit: {group:'Камера',name:'Орбита',seconds:1.24,turn:.86,x:.18,arc:.11,field:(x,y)=>Math.hypot(x+1.8,y+1.1)},
  triris:  {group:'Глубина',name:'Мягкий круг',seconds:1.08,zoom:.34,pull:.65,field:(x,y,r)=>r},
  trinward:{group:'Глубина',name:'К центру',seconds:1.1,pull:1.12,field:(x,y,r)=>-r},
- trtwins: {group:'Глубина',name:'Сближение',seconds:1.14,pull:.44,moving:true,field:(x,y,r,a,p)=>Math.min(Math.hypot(x-.45*(1-p),y-1.4*(1-p)),Math.hypot(x+.45*(1-p),y+1.4*(1-p)))},
+ trbank:  {group:'Моушен',name:'Вираж',seconds:1.24,x:.28,turn:-.32,arc:.055,blur:.27},
+ trroll:  {group:'Моушен',name:'Поворот камеры',seconds:1.19,turn:1.52,zoom:.8,pull:.8,blur:.21},
+ trspring:{group:'Моушен',name:'Пружина',seconds:1.14,zoom:.85,pull:1.18,y:-.14,blur:.25},
+ trsilk:  {group:'Моушен',name:'Шёлк',seconds:1.32,turn:.24,arc:.16,y:.13,blur:.34},
  trbloom: {group:'Глубина',name:'Раскрытие',seconds:1.2,turn:.41,moving:true,field:(x,y,r,a,p)=>r*(1-.33*Math.cos(5*a-3*p+.75*r))},
  trtide:  {group:'Течение',name:'Прилив',seconds:1.28,y:-.23,arc:.06,moving:true,field:(x,y,r,a,p)=>-y+.42*Math.sin(3.65*x-5.3*p)+.14*Math.sin(7.3*x-10.6*p+.65)},
  trmist:  {group:'Течение',name:'Облака',seconds:1.25,blur:.54,x:-.16,y:.12,moving:true,field:(x,y,r,a,p)=>.45*Math.sin(3*x+2*y+p*3)+.29*Math.sin(5*y-1.6*x-p*2)+.22*Math.cos(6*x-y)+.3*y},
@@ -676,16 +715,38 @@ void main(){
   reveal=edge(d,.19);
   light=1.-.38*pinch;
   velocity=dir*(.012*pulse*pinch);
- }else if(effect==trtwins){
-  vec2 center=vec2(.29,.84)*(1.-p);
-  float side=tanh(6.*(q.y+.32*q.x));
-  vec2 v=q-center*side;
-  float d=.99*p+.48*p*p-.15-joinDrops(length(q-center),length(q+center),.23);
-  float rim=bell(d,.15);
-  a=q+center*side*pulse*.47;
-  b=q-v*(.48*back+.17*rim*pulse);
-  reveal=edge(d,.155);
-  glow=tone(-.11*side)*.17*rim;
+ }else if(effect==trbank){
+  // Камера входит в дугу с креном и выравнивается на выходе.
+  float tilt=.34*sin(PI*p);
+  vec2 path=rotateBy(tilt)*q*(1.-.39*pulse);
+  vec2 arch=vec2(0.,-.27*pulse);
+  a=path+arch-vec2(.52*p,0.);
+  b=path+arch+vec2(.52*back,0.);
+  reveal=smoothstep(.22,.78,p);
+  velocity=vec2(-.009,.013*(p-.5))*pulse;
+ }else if(effect==trroll){
+  float turn=PI*.5;
+  float zoom=1.-.55*pulse;
+  a=rotateBy(-turn*p)*q*zoom;
+  b=rotateBy(turn*back)*q*zoom;
+  reveal=smoothstep(.18,.82,p);
+  velocity=vec2(-q.y,q.x)*.019*pulse;
+ }else if(effect==trspring){
+  // Вертикальная пружина с одним мягким возвратом и компенсацией по ширине.
+  float rebound=sin(PI*2.7*p)*pulse;
+  vec2 stretch=vec2(1.-.19*pulse-.20*rebound,1.-.28*pulse+.26*rebound);
+  a=q*stretch+vec2(0.,.39*p);
+  b=q*stretch+vec2(0.,-.39*back);
+  reveal=smoothstep(.21,.73,p);
+  velocity=vec2(0.,.011)*pulse;
+ }else if(effect==trsilk){
+  vec2 flow=vec2(sin(4.4*q.y+6.6*p+1.6*q.x),cos(3.9*q.x-5.8*p+2.*q.y));
+  vec2 fabric=q*(1.-.23*pulse)+flow*vec2(.135,.16)*pulse;
+  a=fabric+vec2(.12,-.15)*p;
+  b=fabric-vec2(.12,-.15)*back;
+  reveal=smoothstep(.04,.96,p+.14*pulse*flow.x);
+  glow=.13*tone(.04*flow.y)*(.5+.5*flow.y);
+  blur=1.15*pulse;
  }else if(effect==trbloom){
   float petal=cos(5.*angle-3.1*p+1.5*r);
   float d=1.58*p-.24-r+.16*petal*smoothstep(0.,.44,r);
@@ -871,11 +932,11 @@ function blendBackgrounds(c,id,progress,seconds){
  if(p<=0||p>=1){c.drawImage(p<=0?A:B,0,0);return}
  // На очень коротких репликах уменьшаем размах камеры и интенсивность света.
  const strength=Math.min(1,Math.sqrt(seconds/effect.seconds)),pulse=4*p*(1-p)*strength;
- if(id!=='trfade'){
+ if(effect.group!=='Базовые'){
   initMotion();
   if(motionRenderer?.(c,id,p,strength))return;
  }
- // Резервный вариант для браузеров без WebGL 2.
+ // Базовые переходы смешивают кадры целиком, без масок. Здесь же резервный путь без WebGL 2.
  c.save();
  cameraLayer(c,A,effect,p*strength,1);
  if(effect.field){
@@ -892,6 +953,7 @@ function blendBackgrounds(c,id,progress,seconds){
   f.drawImage(c.canvas,0,0,180,320);
   c.globalAlpha=effect.blur*pulse;c.drawImage(focusCanvas,9,16,162,288,0,0,W,H);c.globalAlpha=1;
  }
+ if(effect.veil){c.globalAlpha=effect.opacity*pulse*pulse;fill(c,effect.veil);c.globalAlpha=1}
  if(effect.light)transitionLight(c,p,effect.light*pulse);
  if(effect.shade)fill(c,col(62,4,effect.shade*pulse));
  c.restore();
@@ -910,92 +972,138 @@ const split=s=>captionUnits(s.line.replace(/[\[\]]/g,'').trim().split(/\s+/).fil
 const inkOf=s=>s.dark?'#fff':'#111';
 const bez=(a,b,c,d,t)=>a*(1-t)**3+3*b*t*(1-t)**2+3*c*t*t*(1-t)+d*t**3;
 
-/* НИТИ: выходят сверху слова и S-образно приходят в следующее снизу */
+// Координаты и кегль вычисляются для всей фразы независимо от кадра.
+function station(c,word,x,y,width,size){
+ c.font=font(size);
+ return {word,x,y,size:Math.min(size,size*width/Math.max(1,c.measureText(word).width))};
+}
+function stationaryWord(c,s,node,alpha){
+ if(alpha<=0)return;
+ c.save();c.globalAlpha*=alpha;
+ label(c,node.word,node.x,node.y,node.size,inkOf(s));c.restore();
+}
 function thread(c,s,u,mode){
-  const w=split(s),n=w.length;if(!n)return;
-  c.font=font(120);const widths=w.map(x=>c.measureText(x).width),half=widths.map(v=>Math.min(540,v)/2);
-  const circle=mode==='subArcCircle',step=Math.min(.75,6.283/n),R=Math.max(1100,n*850/6.283),ang=i=>-1.5708+i*step;
-  const P=w.map((_,i)=>circle?{x:R*Math.cos(ang(i)),y:R*Math.sin(ang(i))}:mode==='subArcDown'?{x:0,y:i*850}:{x:i*1300*(mode==='subArcLeft'?-1:1),y:(i%2)*(mode==='subArcLeft'?360:-260)});
-  const seg=threadStep(s.d,n),cur=Math.min(n-1,Math.floor(Math.max(0,u)/seg)),k=cur<n-1?sm((u/seg-cur-.15)/.7):0;
-  const curve=i=>{const a=P[i],b=P[i+1];
-    if(mode==='subArcDown')return[a.x,a.y+90,a.x,a.y+310,b.x,b.y-310,b.x,b.y-90];
-    const dx=b.x-a.x;
-    if(mode==='subArcLeft')return[a.x,a.y-90,a.x+dx*.22,a.y-850,b.x-dx*.32,b.y+820,b.x,b.y+90];
-    return[a.x,a.y-90,a.x+dx*.35,a.y-430,b.x-dx*.12,b.y+650,b.x,b.y+90]};
-  let cam=P[cur];
-  if(circle){const a=ang(cur+k);cam={x:R*Math.cos(a),y:R*Math.sin(a)}}
-  else if(cur<n-1)cam={x:P[cur].x+(P[cur+1].x-P[cur].x)*k,y:P[cur].y+(P[cur+1].y-P[cur].y)*k};
-  // Для полосы над графиком плавно сжимаем траекторию камеры к краям.
-  const compact=!!s.infographic;
-  const screen=(x,y)=>compact?[340*Math.tanh((x-cam.x)/340),135*Math.tanh((y-cam.y)/175)]:[x-cam.x,y-cam.y];
-  c.save();c.translate(360,640);c.strokeStyle=col(88,55);c.lineWidth=13;c.lineCap=c.lineJoin='round';
+ const words=split(s),n=words.length;if(!n)return;
+ const compact=!!s.infographic,down=mode==='subArcDown',circle=mode==='subArcCircle',left=mode==='subArcLeft';
+ const {i,progress,step:period}=markerPhase(mode,s.d,n,u);
+ const limit=compact?2:6,first=Math.floor(i/limit)*limit,count=Math.min(limit,n-first),cur=i-first;
+ const phase=progress-i,changing=cur===count-1&&i<n-1;
+ const sign=left?-1:1,step=Math.min(260,960/Math.max(1,count-1));
+ const orbit=k=>count===5?[0,1,2,4,5][k]*Math.PI/3:k*2*Math.PI/count;
+ const points=words.slice(first,first+count).map((word,j)=>{
+  if(count===1)return station(c,word,360,640,600,108);
   if(compact){
-   const fade=mode==='subArcDown'?c.createLinearGradient(0,-135,0,135):c.createLinearGradient(-340,0,340,0);
-   for(const pos of [0,.16,.84,1])fade.addColorStop(pos,col(88,59,pos===0||pos===1?0:1));
-   c.strokeStyle=fade;
+   if(down)return station(c,word,360,548+j*180,630,74);
+   return station(c,word,360+sign*(j-.5)*378,704,328,72);
   }
-  for(let i=compact?Math.max(0,cur-1):0;i<=Math.min(cur,n-2);i++){
-    const t=i<cur?1:k;if(t<=0)continue;c.beginPath();
-    const gap=j=>Math.min(step*(compact?.46:.36),(Math.abs(Math.sin(ang(j)))*(compact?340*Math.atanh(half[j]/340):half[j])+Math.abs(Math.cos(ang(j)))*90+20)/R);
-    const from=ang(i)+gap(i),to=ang(i+1)-gap(i+1),q=curve(i);
-    for(let j=0;j<=48;j++){
-     const v=t*j/48,a=from+(to-from)*v;
-     const point=circle?screen(R*Math.cos(a),R*Math.sin(a)):screen(bez(q[0],q[2],q[4],q[6],v),bez(q[1],q[3],q[5],q[7],v));
-     j?c.lineTo(...point):c.moveTo(...point);
-    }
-    c.save();if(compact&&i<cur)c.globalAlpha*=1-sm(k/.7);c.stroke();c.restore();
+  if(circle){
+   const angle=orbit(j);
+   const x=360+198*Math.sin(angle);
+   return station(c,word,x,640-408*Math.cos(angle),Math.min(556,2*Math.min(x-32,688-x)),68);
   }
-  w.forEach((word,i)=>{
-   if(compact&&(i<cur||i>cur+1))return;
-   const al=i<=cur?1:i===cur+1?sm((k-.6)/.35):0,[x,y]=screen(P[i].x,P[i].y);
-   const {scale,alpha}=movingWord(widths[i],x,compact?y:140*y/590);
-   item(c,x,y,Math.min(scale,540/widths[i]),al*alpha,0,ctx=>label(ctx,word,0,0,120,inkOf(s)));
-  });
+  const x=down?360:360+sign*(j%2?108:-108);
+  return station(c,word,x,640+step*(j-(count-1)/2),down?616:428,down?92:84);
+ });
+ c.save();
+ // На длинных фразах меняется только прозрачность группы.
+ if(first)c.globalAlpha*=sm((u/period-first)/.08);
+ if(changing)c.globalAlpha*=1-sm((u/period-i-.76)/.24);
+ c.lineCap=c.lineJoin='round';c.lineWidth=compact?9:12;
+ for(let j=0;j<=Math.min(count-2,cur);j++){
+  const a=points[j],b=points[j+1],p=j<cur?1:phase;
+  if(p<=0)continue;
+  const path=[],add=(x,y)=>path.push([x,y]);
+  function cubic(x,y,x1,y1,x2,y2,x3,y3){
+   for(let h=0;h<=64;h++)add(bez(x,x1,x2,x3,h/64),bez(y,y1,y2,y3,h/64));
+  }
+  const gap=o=>o.size*.57+15;
+  if(compact&&!down){
+   cubic(a.x,a.y-gap(a),a.x,450,b.x,circle?450:542,b.x,b.y-gap(b));
+  }else if(circle){
+   // Оставляем свободную область вокруг обеих надписей на эллипсе.
+   const inside=(o,x,y)=>Math.abs(y-o.y)<gap(o)&&Math.abs(x-o.x)<o.half+22;
+   for(const o of [a,b]){c.font=font(o.size);o.half=c.measureText(o.word).width/2}
+   for(let h=0;h<=96;h++){
+    const t=orbit(j)+(orbit(j+1)-orbit(j))*h/96,x=360+198*Math.sin(t),y=640-408*Math.cos(t);
+    if(!inside(a,x,y)&&!inside(b,x,y))add(x,y);
+   }
+  }else{
+   const top=a.y+gap(a),bottom=b.y-gap(b);
+   if(down){add(a.x,top);add(b.x,bottom)}
+   else cubic(a.x,top,a.x,top+(bottom-top)*(left?.9:.58),b.x,bottom-(bottom-top)*(left?.48:.76),b.x,bottom);
+  }
+  const gradient=c.createLinearGradient(a.x,a.y,b.x,b.y);
+  gradient.addColorStop(0,col(88,s.dark?75:38));gradient.addColorStop(1,col(90,s.dark?54:51));
+  c.strokeStyle=gradient;
+  c.save();
+  c.globalAlpha*=j===cur?1:.54;
+  if(path.length>1){
+   const end=p*(path.length-1);
+   c.beginPath();c.moveTo(...path[0]);
+   for(let h=1;h<=end;h++)c.lineTo(...path[h]);
+   if(p<1){
+    const k=Math.floor(end),q=end-k,[x,y]=path[k],[xx,yy]=path[k+1];
+    c.lineTo(x+(xx-x)*q,y+(yy-y)*q);
+   }
+   c.stroke();
+  }
   c.restore();
+ }
+ points.forEach((point,j)=>{
+  const alpha=j>cur?j===cur+1?sm((phase-.6)/.36):0:j===cur?1-.36*sm((phase-.6)/.36):.64;
+  stationaryWord(c,s,point,alpha);
+ });
+ c.restore();
 }
-['subArcRight','subArcLeft','subArcCircle','subArcDown'].forEach(m=>T[m]=(c,s,u)=>thread(c,s,u,m));
+['subArcRight','subArcLeft','subArcCircle','subArcDown'].forEach(id=>T[id]=(c,s,u)=>thread(c,s,u,id));
 
-/* ПРЫГАЮЩИЙ КРУЖОК: строка по горизонтали, слово появляется в момент приземления */
 function bouncingBall(c,s,u,stair){
-  const w=split(s),n=w.length;if(!n)return;
-  const compact=!!s.infographic,fall=compact?84:stair?180:430,jump=compact?82:210;
-  if(compact)stair*=.48;
-  c.font=font(86);let x=0;
-  const list=w.map((word,i)=>{
-   const letters=Array.from(word),advances=letters.map(ch=>c.measureText(ch).width);
-   const width=advances.reduce((a,b)=>a+b,0),wd=Math.min(560,width);
-   const o={letters,advances,width,x:x+wd/2,y:i*stair};x+=wd+80;return o;
-  });
-  const step=ballStep(s.d,n),land=i=>.4+i*step;
-  const pos=t=>{if(t<land(0))return[list[0].x,list[0].y-95-fall*(1-(stair?sm(t/.4):clamp(t/.4)**2))];
-    const i=Math.min(n-1,Math.floor((t-land(0))/step)),raw=clamp((t-land(i))/step),f=stair?sm(raw):raw,a=list[i],b=list[i+1],q=t-land(i);
-    return[b?a.x+(b.x-a.x)*f:a.x,(b?a.y+(b.y-a.y)*f:a.y)-95-(b?jump*4*f*(1-f):40*Math.abs(Math.sin(q*7))*Math.exp(-q*3))]};
-  const[bx,by]=pos(u),prev=pos(u-.02),speed=Math.hypot(bx-prev[0],by-prev[1])/.02;
-  let cameraY=0;if(stair&&u>=land(0)){const i=Math.min(n-1,Math.floor((u-land(0))/step)),a=list[i],b=list[i+1],f=sm((u-land(i))/step);cameraY=b?a.y+(b.y-a.y)*f:a.y}
-  c.save();c.translate(360-bx,680-cameraY);c.textAlign='left';c.textBaseline='middle';c.fillStyle=inkOf(s);
-  list.forEach((o,i)=>{
-    const q=u-land(i);if(q<0)return;
-    const dy=o.y-cameraY,travel=bx-o.x;
-    // У длинного слова оставляем время на проявление крайних букв до ухода за камерой.
-    const limit=340-Math.min(560,o.width)/2,dx=limit*Math.tanh(travel/limit);
-    const {scale,alpha}=movingWord(o.width,dx,compact?dy+40:0);
-    if(alpha<=.01||scale<=.01)return;
-    const leaving=1-sm((travel-dx)/60)*sm((q/step-.52)/.48);
-    if(leaving<=.01)return;
-    c.save();c.globalAlpha*=alpha*leaving;c.translate(bx-dx,o.y);c.scale(scale,scale);
-    let lx=-o.width/2;
-    const delay=Math.min(.028,step*.36/o.letters.length);
-    o.letters.forEach((ch,j)=>{const t=q-Math.abs(j-(o.letters.length-1)/2)*delay,p=eo(t/.26);
-      if(t>0){c.save();c.globalAlpha*=p;c.translate(lx,(1-back(t/.34))*(compact?24:46));c.fillText(ch,0,0);c.restore()}
-      lx+=o.advances[j]});
-    c.restore();
-  });
-  const tail=.075*clamp((speed-140)/500)*(stair?sm((u-land(0)-.1)/.18):1),gradient=c.createLinearGradient(bx-35,by-35,bx+35,by+35);
-  gradient.addColorStop(0,col(95,78));gradient.addColorStop(.55,col(90,55));gradient.addColorStop(1,col(85,33));c.strokeStyle=gradient;c.lineCap=c.lineJoin='round';c.lineWidth=48-200*tail;c.beginPath();
-  for(let k=0;k<=10;k++){const p=pos(u-tail*(1-k/10));k?c.lineTo(...p):c.moveTo(...p)}
-  c.lineTo(bx+.1,by);c.stroke();c.restore();
+ const words=split(s),n=words.length;if(!n)return;
+ const compact=!!s.infographic,limit=stair&&!compact?3:2;
+ const step=ballStep(s.d,n),land=i=>.4+i*step;
+ const rise=compact?70:184,jump=compact?76:172,clearance=compact?64:86;
+ const points=[];
+ // У ступеней свои неподвижные позиции. Не сжимаем всю фразу в одну строку.
+ for(let start=0;start<n;){
+  const count=limit===3&&n-start===4?2:Math.min(limit,n-start);
+  for(let k=0;k<count;k++){
+   const j=k-(count-1)/2;
+   const x=360+j*(count===3?137:stair&&!compact?216:334);
+   const y=(compact?704:688)+j*rise*stair;
+   const width=count===1?600:stair&&!compact?2*Math.min(x-32,688-x):304;
+   points.push({...station(c,words[start+k],x,y,width,compact?67:82),start,end:start+count});
+  }
+  start+=count;
+ }
+ const pos=t=>{
+  const {i,progress}=markerPhase(s.type,s.d,n,t),a=points[i],b=points[i+1];
+  if(t<land(0))return [a.x,a.y-clearance-(compact?100:302)*(1-sm(t/.4))];
+  if(!b)return [a.x,a.y-clearance];
+  const f=progress-i;
+  const height=stair>0&&i>a.start&&i+1<a.end?90:jump;
+  return [a.x+(b.x-a.x)*f,a.y+(b.y-a.y)*f-clearance-height*4*f*(1-f)];
+ };
+ c.save();
+ points.forEach((point,i)=>{
+  const t=(u-land(i))/step;
+  if(t<-.23||(point.end<n&&u>land(point.end)))return;
+  const enter=sm((t+.23)/.25);
+  const reset=(u-land(point.end-1))/step;
+  const leave=point.end===n?1:1-sm((reset+(i===point.end-1?-.22:.2))/.36);
+  const emphasis=i===n-1?1:1-.38*sm((t-.58)/.38);
+  stationaryWord(c,s,point,enter*leave*emphasis);
+ });
+ const [x,y]=pos(u),prev=pos(u-.02),speed=Math.hypot(x-prev[0],y-prev[1])/.02;
+ const tail=.073*sm((speed-160)/740)*sm((u-land(0))/.12);
+ const gradient=c.createLinearGradient(x-20,y-20,x+20,y+20);
+ gradient.addColorStop(0,col(95,78));gradient.addColorStop(.55,col(90,55));gradient.addColorStop(1,col(85,33));
+ c.strokeStyle=gradient;c.lineCap=c.lineJoin='round';c.lineWidth=(compact?36:48)-150*tail;c.beginPath();
+ for(let k=0;k<=10;k++){const p=pos(u-tail*(1-k/10));k?c.lineTo(...p):c.moveTo(...p)}
+ c.lineTo(x+.1,y);c.stroke();c.restore();
 }
-T.subBall=(c,s,u)=>bouncingBall(c,s,u,0);T.subBallUp=(c,s,u)=>bouncingBall(c,s,u,-105);T.subBallDown=(c,s,u)=>bouncingBall(c,s,u,105);
+T.subBall=(c,s,u)=>bouncingBall(c,s,u,0);
+T.subBallUp=(c,s,u)=>bouncingBall(c,s,u,-1);
+T.subBallDown=(c,s,u)=>bouncingBall(c,s,u,1);
 /* АКЦЕНТЫ: подсвечивается только ОДНО ключевое слово */
 const line=(c,pts,p)=>{const n=Math.max(2,Math.ceil(pts.length*p));if(p<=0)return;c.beginPath();pts.slice(0,n).forEach((q,i)=>i?c.lineTo(...q):c.moveTo(...q));c.stroke()};
 const range=(n,f)=>Array.from({length:n+1},(_,i)=>f(i/n,i));
@@ -1259,7 +1367,11 @@ const previewSurface=mk();
 const kind=id=>/^bg\d/.test(id)?'bg':id.startsWith('tr')?'tr':'type';
 function previewSample(id){
  const sub=animationGroups['Субтитры'].includes(id),sample={preview:true,a:0,d:4,type:kind(id)==='type'?id:'words',line:sub?'Сильные идеи создают яркое движение каждый день':'Создавайте [яркие] видео',head:'Это просто',list:['быстро','ярко','красиво'],dark:!sub,white:sub,pic:pics[0]};
- if(['run','subBall','subBallUp','subBallDown','subArcRight','subArcLeft','subArcDown','subArcCircle'].includes(id)){sample.line='СМЕЛЫЕ ИДЕИ СОЗДАЮТ ЯРКИЕ НОВЫЕ ИСТОРИИ';sample.d=id==='run'||id.startsWith('subBall')?4.5:13.5}
+ if(id==='run'||fixedCaption(id)){sample.line='СМЕЛЫЕ ИДЕИ СОЗДАЮТ ЯРКИЕ НОВЫЕ ИСТОРИИ';sample.d=4.5}
+ if(fixedCaption(id)){
+  const segment=makeSegment(id,sample.line,0,null,true);
+  sample.count=segment.cues.length;sample.d=segment.d*animationRate(id);
+ }
  if(id==='subWord'){sample.line='СМЕЛЫЕ ИДЕИ СОЗДАЮТ ЯРКИЕ НОВЫЕ ИСТОРИИ';sample.d=5.4}
  if(id==='object'&&!pics.length){const m=document.createElement('canvas');m.width=m.height=400;const c=m.getContext('2d');c.fillStyle=col(85,55);c.beginPath();c.roundRect(15,15,370,370,80);c.fill();c.fillStyle='#fff';c.font='bold 160px sans-serif';c.textAlign='center';c.fillText('✦',200,260);sample.pic=m}
  if(id.startsWith('ig')||id==='stackCards'){sample.head='Пример данных';sample.line='Пример данных';sample.list=['Пн 25%','Вт 45%','Ср 70%','Чт 90%'];sample.d=5}return sample;
@@ -1323,7 +1435,9 @@ function show(ids){
  // Статичные кадры отрисовываем только для карточек рядом с областью просмотра.
  const poster=(card,id)=>{
   const effect=TRANSITIONS[id],phase=effect?.group==='Камера' ? .64 : effect?.group==='Свет' ? .4 : .5;
-  renderCard(card,id,effect ? .33+effect.seconds*phase : 1.3,previewSample(id));
+  const sample=previewSample(id);
+  const still=id.startsWith('subArc')?sample.d*.83:id.startsWith('subBall')?1.19:1.3;
+  renderCard(card,id,effect ? .33+effect.seconds*phase : still,sample);
  };
  if(typeof IntersectionObserver==='function'){previewObserver=new IntersectionObserver(entries=>entries.forEach(entry=>{if(!entry.isIntersecting)return;const card=entry.target;previewObserver.unobserve(card);if(card!==activeCard)poster(card,card.dataset.id)}),{rootMargin:'200px'});cards.forEach(card=>previewObserver.observe(card))}
  else cards.forEach(card=>poster(card,card.dataset.id));

@@ -55,12 +55,13 @@ function animationRate(id){return id?.startsWith('subArc')?2:id?.startsWith('sub
 /* Подбор сохраняется между просмотром и экспортом. */
 function pickDifferent(pool,previous){const options=pool.length>1?pool.filter(x=>x!==previous):pool;return options[Math.floor(Math.random()*options.length)]}
 // Инфографика строится только из фрагментов исходной сцены.
+const sceneCharts=['igBig','igBars','igRows','igSteps','igCheck','igTimeline'];
 function infographicFor(line,recommendation){
- const source=line.replace(/[\[\]]/g,''),allowed=['igBig','igBars','igRows','igSteps','igCheck','igTimeline'],candidate=recommendation?.infographic,items=Array.isArray(recommendation?.items)?recommendation.items:[],inside=item=>item&&source.toLocaleLowerCase('ru-RU').includes(item.toLocaleLowerCase('ru-RU'));
- if(allowed.includes(candidate)&&items.length&&items.length<=5&&items.every(inside)){
+ const source=line.replace(/[\[\]]/g,''),candidate=recommendation?.infographic,items=Array.isArray(recommendation?.items)?recommendation.items:[],inside=item=>typeof item==='string'&&item.trim()&&source.toLocaleLowerCase('ru-RU').includes(item.toLocaleLowerCase('ru-RU'));
+ if(sceneCharts.includes(candidate)&&items.length&&items.length<=5&&items.every(inside)){
   const nums=items.filter(x=>(x.match(/[+-]?\d+(?:[.,]\d+)?/g)||[]).length===1).length;if(candidate==='igBig'&&nums===1&&items.length===1)return {id:candidate,items};if(['igBars','igRows'].includes(candidate)&&items.length>=2&&nums===items.length)return {id:candidate,items};if(['igSteps','igCheck','igTimeline'].includes(candidate)&&items.length>=2)return {id:candidate,items};
  }
- const colon=source.indexOf(':');if(colon>=0){const tail=source.slice(colon+1),parts=tail.split(/[,;]+/).map(x=>x.trim()).filter(Boolean);if(parts.length>=2&&parts.length<=4&&parts.every(x=>x.length<=36)){const numbers=parts.filter(x=>/\d/.test(x)).length;return {id:numbers===parts.length?'igBars':'igSteps',items:parts}}}
+ const colon=source.indexOf(':');if(colon>=0){const tail=source.slice(colon+1),parts=tail.split(/;|(?<!\d),|,(?!\d)/).map(x=>x.trim()).filter(Boolean);if(parts.length>=2&&parts.length<=5&&parts.every(x=>x.length<=36)){const numbers=parts.filter(x=>/\d/.test(x)).length;return {id:numbers===parts.length?'igBars':'igSteps',items:parts}}}
  const matches=[...source.matchAll(/(?:[+-]?\d+(?:[.,]\d+)?\s*(?:%|процент(?:а|ов)?|руб(?:лей|ля)?|лет|года|год|тысяч(?:а|и)?|миллион(?:а|ов)?|миллиард(?:а|ов)?))/giu)];if(matches.length===1)return {id:'igBig',items:[matches[0][0].trim()]};return null;
 }
 function direct(){
@@ -111,7 +112,7 @@ function direct(){
 async function analyzeScript(){
  const url=$('worker').value.trim().replace(/\/+$/,''),script=$('script').value,lines=script.split('\n').map(x=>x.trim()).filter(Boolean).slice(0,16);if(!url||!lines.length)throw Error('Укажите адрес воркера и введите сценарий.');
  const ids=animationGroups['Субтитры'],descriptions={subWord:'Обычное слово за словом — основной выбор',run:'Бегущая строка только для сильного хука',subBall:'Кружок для вопроса зрителю',subBallUp:'Кружок вверх для вопроса или обращения к зрителю',subBallDown:'Кружок вниз для вопроса или обращения к зрителю',subArcRight:'Нить для перечисления',subArcLeft:'Нить для перечисления',subArcDown:'Нить вниз для последовательных этапов',subArcCircle:'Круговая нить для связанных пунктов'};
- const catalog={subtitles:ids.map(id=>({id,name:descriptions[id]||animationNames[id]})),infographics:['igBig','igBars','igRows','igSteps','igCheck','igTimeline'].map(id=>({id,name:animationNames[id]})),backgrounds:[{id:'bg0',name:'Фон'}],transitions:[{id:'trleft',name:'Переход'}]},fragments=lines.map(captionParts);
+ const catalog={subtitles:ids.map(id=>({id,name:descriptions[id]||animationNames[id]})),infographics:sceneCharts.map(id=>({id,name:animationNames[id]})),backgrounds:[{id:'bg0',name:'Фон'}],transitions:[{id:'trleft',name:'Переход'}]},fragments=lines.map(captionParts);
  const response=await fetch(url+'/direct',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({scenes:lines,fragments,catalog})});const data=await response.json();if(!response.ok)throw Error(data.error||'HTTP '+response.status);if(script!==$('script').value)throw Error('Сценарий изменился во время анализа.');
  if(!Array.isArray(data.scenes))throw Error('Воркер не вернул план.');const plan=[];data.scenes.forEach(x=>{if(Number.isInteger(x.index)&&x.index>=0&&x.index<lines.length&&ids.includes(x.visual)&&Number.isInteger(x.fragment)&&x.fragment>=0&&x.fragment<fragments[x.index].length&&Number.isFinite(x.confidence)){plan[x.index]={visual:x.confidence>=.8?x.visual:'subWord',fragment:x.fragment,infographic:x.confidence>=.8&&typeof x.infographic==='string'?x.infographic:'',items:x.confidence>=.8&&Array.isArray(x.items)?x.items:[],accent:x.confidence>=.8&&typeof x.accent==='string'&&!/\s/.test(x.accent.trim())?x.accent.trim():''}}});
  if(!plan.some(Boolean))throw Error('Воркер не поддерживает анализ фрагментов: обновите worker.js в Cloudflare.');directedPlan=plan;directedScript=script;autoScenes=[];direct();return plan.filter(Boolean).length;
@@ -133,6 +134,12 @@ function item(c,x,y,sc,al,blur,fn,rot=0){
   if(blur>.6)c.filter=`blur(${blur}px)`;fn(c);c.restore();
 }
 function label(c,text,x,y,size,color){c.font=font(size);c.fillStyle=color;c.textAlign='center';c.textBaseline='middle';c.fillText(text,x,y)}
+// При движении камеры слово целиком уменьшается и гаснет у края.
+function movingWord(width,dx,dy=0){
+ const x=Math.abs(dx),y=Math.abs(dy);
+ const base=Math.min(1,560/Math.max(1,width)),scale=Math.max(0,Math.min(base,2*(344-x)/Math.max(1,width),(140-y)/74));
+ return {scale,alpha:sm((scale/base-.3)/.55)*(1-sm((x-120)/220))*(1-sm((y-48)/84))};
+}
 function tokens(line){
   const out=[];let acc=false;
   line.split(/\s+/).forEach(w=>{if(w.includes('['))acc=true;const word=w.replace(/[\[\]]/g,'');if(word)out.push({word,acc});if(w.includes(']'))acc=false});
@@ -174,10 +181,12 @@ const T={
   run(c,s,u){
     c.font=font(84);let x=0;
     const raw=captionUnits(tokens(s.line).map(k=>k.word)).map(unit=>({word:unit.text,acc:false})),interval=.38;
-    const list=raw.map((k,i)=>{k.w=c.measureText(k.word).width;k.x=x;x+=k.w+34;k.t=.1+i*interval;return k});
+    const list=raw.map((k,i)=>{k.width=c.measureText(k.word).width;k.w=Math.min(560,k.width);k.x=x;x+=k.w+34;k.t=.1+i*interval;return k});
     let cam=list[0].w/2;list.forEach(k=>{const p=sm((u-k.t)/.42);cam+=(k.x+k.w/2-cam)*p});
     cam+=clamp((u-s.d+.4)/.4)**2*1100;
-    list.forEach(k=>{const p=eo((u-k.t)/.38);item(c,k.x+k.w/2-cam+W/2+(1-p)*130,640,1,p*1.6,(1-p)*7,c=>{
+    list.forEach(k=>{const p=eo((u-k.t)/.38),dx=k.x+k.w/2-cam+(1-p)*130;
+      const {scale,alpha}=movingWord(k.width,dx);
+      item(c,dx+W/2,640,scale,clamp(p*1.6)*alpha,s.infographic?0:(1-p)*7,c=>{
       if(k.acc){c.fillStyle=col(90,62);c.fillRect(-k.w/2-14,-62,(k.w+28)*eo((u-k.t-.15)/.35),124)}
       label(c,k.word,0,0,84,!k.acc&&s.dark?'#fff':col(70,11));
     })});
@@ -233,6 +242,14 @@ function activeSegment(s,u){const index=Math.max(0,s.segments.findLastIndex(segm
 function renderSceneText(c,s,u){
  const {index,segment}=activeSegment(s,u),local=Math.max(0,Math.min(segment.d-.001,u-segment.a)),part=s.parts[index].toLocaleUpperCase('ru-RU').replace(/[\[\]]/g,'');
  const isAccent=animationGroups['Акцент текста'].includes(segment.type);c.save();c.globalAlpha*=(isAccent?1:sm(local/.12))*sm((segment.d-local)/.12);
+ if(s.infographic){
+  // Полоса над графиком. У лучей и пружин запас учитывает максимальный размах.
+  const scale=segment.type==='acRays'?.68:isAccent?.8:.86;
+  c.translate(W/2,182);c.scale(scale,scale);c.translate(-W/2,-H/2);
+ }else if(isAccent){
+  const scale=({acRays:.7,acBrackets:.88,acPop:.83,acDim:.83})[segment.type]||.97;
+  c.translate(W/2,H/2);c.scale(scale,scale);c.translate(-W/2,-H/2);
+ }
  const rate=animationRate(segment.type),voice=segment.voice;
  if(voice&&segment.type==='subWord'){const words=part.split(/\s+/),units=captionUnits(words),unitIndex=units.findIndex((k,i)=>local>=voice.words[k.start].start&&local<(i+1<units.length?voice.words[units[i+1].start].start:voice.words[k.end].end));if(unitIndex>=0){const unit=units[unitIndex],start=voice.words[unit.start].start,end=unitIndex+1<units.length?voice.words[units[unitIndex+1].start].start:voice.words[unit.end].end,span=end-start,fade=Math.min(.07,span*.2),alpha=span<.22?1:sm((local-start)/fade);c.font=font(112);const fit=Math.min(1,600/Math.max(1,c.measureText(unit.text).width));item(c,360,640+8*(1-alpha),fit,alpha,0,ctx=>label(ctx,unit.text,0,0,112,s.dark?'#fff':'#111'))}}
  else if(voice&&voice.words.length>1){const fixed=segment.type.startsWith('subArc')||segment.type.startsWith('subBall')||segment.type==='run',mapped=fixed?local*rate:syncAnimationTime(segment,local,part);T[segment.type](c,{...s,type:segment.type,line:part,d:segment.d*rate,voiceSynced:!fixed},mapped)}
@@ -260,8 +277,15 @@ function paint(cv,s,u){
  if(s.white)fill(c,'#fff');else if(s.background!==undefined){
   const threadScene=!s.preview&&s.segments?.some(segment=>segment.type.startsWith('subArc'));if(threadScene){const offset=backgroundMotion(s,u);c.save();c.translate(W/2-offset.x,H/2-offset.y);const scale=longThread(s)?3.8:2.6;c.scale(scale,scale);c.translate(-W/2,-H/2);BG[s.background][2](c,s.a+u);c.restore()}else BG[s.background][2](c,s.a+u);
  }else bg(c,s.a+u,s.dark);
- const z=1+Math.max(0,u)*.012;c.translate(360,640);c.scale(z,z);c.translate(-360,-640);
- if(!s.preview&&s.infographic&&T[s.infographic.id]){c.save();c.beginPath();c.rect(30,800,660,450);c.clip();c.translate(100,800);c.scale(.72,.72);c.translate(0,-450);T[s.infographic.id](c,{...s,line:s.infographic.items.join(' '),head:'',list:s.infographic.items,overlay:true},Math.max(0,u));c.restore()}
+ const chart=s.preview?s.type:s.infographic?.id;
+ if(sceneCharts.includes(chart)){
+  if(!s.preview){
+   fill(c,'rgba(3,8,14,.30)');
+   T[chart](c,{...s,list:s.infographic.items},Math.max(0,u));
+  }
+ }else{
+  const z=1+Math.min(.055,Math.max(0,u)*.012);c.translate(360,640);c.scale(z,z);c.translate(-360,-640);
+ }
  if(s.preview){const sample=animationGroups['Субтитры'].includes(s.type)?{...s,line:s.line.toLocaleUpperCase('ru-RU')}:s;T[s.type](c,sample,Math.max(0,u))}else renderSceneText(c,s,Math.max(0,u));c.restore();
 }
 function draw(t){
@@ -335,7 +359,7 @@ const bez=(a,b,c,d,t)=>a*(1-t)**3+3*b*t*(1-t)**2+3*c*t*t*(1-t)+d*t**3;
 /* НИТИ: выходят сверху слова и S-образно приходят в следующее снизу */
 function thread(c,s,u,mode){
   const w=split(s),n=w.length;if(!n)return;
-  c.font=font(120);const half=w.map(x=>Math.min(540,c.measureText(x).width)/2);
+  c.font=font(120);const widths=w.map(x=>c.measureText(x).width),half=widths.map(v=>Math.min(540,v)/2);
   const circle=mode==='subArcCircle',step=Math.min(.75,6.283/n),R=Math.max(1100,n*850/6.283),ang=i=>-1.5708+i*step;
   const P=w.map((_,i)=>circle?{x:R*Math.cos(ang(i)),y:R*Math.sin(ang(i))}:mode==='subArcDown'?{x:0,y:i*850}:{x:i*1300*(mode==='subArcLeft'?-1:1),y:(i%2)*(mode==='subArcLeft'?360:-260)});
   const seg=Math.min(2.5,Math.max(.35,(s.d-1)/Math.max(1,n-1))),cur=Math.min(n-1,Math.floor(Math.max(0,u)/seg)),k=cur<n-1?sm((u/seg-cur-.15)/.7):0;
@@ -347,15 +371,32 @@ function thread(c,s,u,mode){
   let cam=P[cur];
   if(circle){const a=ang(cur+k);cam={x:R*Math.cos(a),y:R*Math.sin(a)}}
   else if(cur<n-1)cam={x:P[cur].x+(P[cur+1].x-P[cur].x)*k,y:P[cur].y+(P[cur+1].y-P[cur].y)*k};
-  c.save();c.translate(360-cam.x,640-cam.y);c.strokeStyle=col(88,55);c.lineWidth=13;c.lineCap='round';
-  for(let i=0;i<=Math.min(cur,n-2);i++){
-    const t=i<cur?1:k;if(t<=0)continue;c.beginPath();
-    if(circle){const gap=j=>Math.min(step*.36,(Math.abs(Math.sin(ang(j)))*half[j]+Math.abs(Math.cos(ang(j)))*75+20)/R);
-      const from=ang(i)+gap(i),to=ang(i+1)-gap(i+1);c.arc(0,0,R,from,from+(to-from)*t)}
-    else{const q=curve(i);for(let j=0;j<=40;j++){const v=t*j/40,x=bez(q[0],q[2],q[4],q[6],v),y=bez(q[1],q[3],q[5],q[7],v);j?c.lineTo(x,y):c.moveTo(x,y)}}
-    c.stroke();
+  // Для полосы над графиком плавно сжимаем траекторию камеры к краям.
+  const compact=!!s.infographic;
+  const screen=(x,y)=>compact?[340*Math.tanh((x-cam.x)/340),135*Math.tanh((y-cam.y)/175)]:[x-cam.x,y-cam.y];
+  c.save();c.translate(360,640);c.strokeStyle=col(88,55);c.lineWidth=13;c.lineCap=c.lineJoin='round';
+  if(compact){
+   const fade=mode==='subArcDown'?c.createLinearGradient(0,-135,0,135):c.createLinearGradient(-340,0,340,0);
+   for(const pos of [0,.16,.84,1])fade.addColorStop(pos,col(88,59,pos===0||pos===1?0:1));
+   c.strokeStyle=fade;
   }
-  w.forEach((word,i)=>{const al=i<=cur?1:s.voiceSynced?0:i===cur+1?sm((k-.6)/.35):0;item(c,P[i].x,P[i].y,Math.min(1,270/half[i]),al,0,x=>label(x,word,0,0,120,inkOf(s)))});
+  for(let i=compact?Math.max(0,cur-1):0;i<=Math.min(cur,n-2);i++){
+    const t=i<cur?1:k;if(t<=0)continue;c.beginPath();
+    const gap=j=>Math.min(step*(compact?.46:.36),(Math.abs(Math.sin(ang(j)))*(compact?340*Math.atanh(half[j]/340):half[j])+Math.abs(Math.cos(ang(j)))*90+20)/R);
+    const from=ang(i)+gap(i),to=ang(i+1)-gap(i+1),q=curve(i);
+    for(let j=0;j<=48;j++){
+     const v=t*j/48,a=from+(to-from)*v;
+     const point=circle?screen(R*Math.cos(a),R*Math.sin(a)):screen(bez(q[0],q[2],q[4],q[6],v),bez(q[1],q[3],q[5],q[7],v));
+     j?c.lineTo(...point):c.moveTo(...point);
+    }
+    c.save();if(compact&&i<cur)c.globalAlpha*=1-sm(k/.7);c.stroke();c.restore();
+  }
+  w.forEach((word,i)=>{
+   if(compact&&(i<cur||i>cur+1))return;
+   const al=i<=cur?1:s.voiceSynced?0:i===cur+1?sm((k-.6)/.35):0,[x,y]=screen(P[i].x,P[i].y);
+   const {scale,alpha}=movingWord(widths[i],x,compact?y:140*y/590);
+   item(c,x,y,Math.min(scale,540/widths[i]),al*alpha,0,ctx=>label(ctx,word,0,0,120,inkOf(s)));
+  });
   c.restore();
 }
 ['subArcRight','subArcLeft','subArcCircle','subArcDown'].forEach(m=>T[m]=(c,s,u)=>thread(c,s,u,m));
@@ -363,19 +404,38 @@ function thread(c,s,u,mode){
 /* ПРЫГАЮЩИЙ КРУЖОК: строка по горизонтали, слово появляется в момент приземления */
 function bouncingBall(c,s,u,stair){
   const w=split(s),n=w.length;if(!n)return;
+  const compact=!!s.infographic,fall=compact?84:stair?180:430,jump=compact?82:210;
+  if(compact)stair*=.48;
   c.font=font(86);let x=0;
-  const list=w.map((word,i)=>{const wd=c.measureText(word).width,o={word,w:wd,x:x+wd/2,y:i*stair};x+=wd+80;return o});
+  const list=w.map((word,i)=>{
+   const letters=Array.from(word),advances=letters.map(ch=>c.measureText(ch).width);
+   const width=advances.reduce((a,b)=>a+b,0),wd=Math.min(560,width);
+   const o={letters,advances,width,x:x+wd/2,y:i*stair};x+=wd+80;return o;
+  });
   const step=Math.min(.68,Math.max(.4,(s.d-.8)/n)),land=i=>.4+i*step;
-  const pos=t=>{if(t<land(0))return[list[0].x,list[0].y-95-(stair?180*(1-sm(t/.4)):430*(1-clamp(t/.4)**2))];
+  const pos=t=>{if(t<land(0))return[list[0].x,list[0].y-95-fall*(1-(stair?sm(t/.4):clamp(t/.4)**2))];
     const i=Math.min(n-1,Math.floor((t-land(0))/step)),raw=clamp((t-land(i))/step),f=stair?sm(raw):raw,a=list[i],b=list[i+1],q=t-land(i);
-    return[b?a.x+(b.x-a.x)*f:a.x,(b?a.y+(b.y-a.y)*f:a.y)-95-(b?210*4*f*(1-f):40*Math.abs(Math.sin(q*7))*Math.exp(-q*3))]};
+    return[b?a.x+(b.x-a.x)*f:a.x,(b?a.y+(b.y-a.y)*f:a.y)-95-(b?jump*4*f*(1-f):40*Math.abs(Math.sin(q*7))*Math.exp(-q*3))]};
   const[bx,by]=pos(u),prev=pos(u-.02),speed=Math.hypot(bx-prev[0],by-prev[1])/.02;
   let cameraY=0;if(stair&&u>=land(0)){const i=Math.min(n-1,Math.floor((u-land(0))/step)),a=list[i],b=list[i+1],f=sm((u-land(i))/step);cameraY=b?a.y+(b.y-a.y)*f:a.y}
   c.save();c.translate(360-bx,680-cameraY);c.textAlign='left';c.textBaseline='middle';c.fillStyle=inkOf(s);
-  list.forEach((o,i)=>{const q=u-land(i);if(q<0)return;let lx=o.x-o.w/2;
-    [...o.word].forEach((ch,j)=>{const t=q-Math.abs(j-(o.word.length-1)/2)*.028,p=eo(t/.26);
-      if(t>0){c.save();c.globalAlpha*=p;c.translate(lx,o.y+(1-back(t/.34))*46);c.fillText(ch,0,0);c.restore()}
-      lx+=c.measureText(ch).width})});
+  list.forEach((o,i)=>{
+    const q=u-land(i);if(q<0)return;
+    const dy=o.y-cameraY,travel=bx-o.x;
+    // У длинного слова оставляем время на проявление крайних букв до ухода за камерой.
+    const limit=340-Math.min(560,o.width)/2,dx=limit*Math.tanh(travel/limit);
+    const {scale,alpha}=movingWord(o.width,dx,compact?dy+40:0);
+    if(alpha<=.01||scale<=.01)return;
+    const leaving=1-sm((travel-dx)/60)*sm((q/step-.52)/.48);
+    if(leaving<=.01)return;
+    c.save();c.globalAlpha*=alpha*leaving;c.translate(bx-dx,o.y);c.scale(scale,scale);
+    let lx=-o.width/2;
+    const delay=Math.min(.028,step*.36/o.letters.length);
+    o.letters.forEach((ch,j)=>{const t=q-Math.abs(j-(o.letters.length-1)/2)*delay,p=eo(t/.26);
+      if(t>0){c.save();c.globalAlpha*=p;c.translate(lx,(1-back(t/.34))*(compact?24:46));c.fillText(ch,0,0);c.restore()}
+      lx+=o.advances[j]});
+    c.restore();
+  });
   const tail=.075*clamp((speed-140)/500)*(stair?sm((u-land(0)-.1)/.18):1),gradient=c.createLinearGradient(bx-35,by-35,bx+35,by+35);
   gradient.addColorStop(0,col(95,78));gradient.addColorStop(.55,col(90,55));gradient.addColorStop(1,col(85,33));c.strokeStyle=gradient;c.lineCap=c.lineJoin='round';c.lineWidth=48-200*tail;c.beginPath();
   for(let k=0;k<=10;k++){const p=pos(u-tail*(1-k/10));k?c.lineTo(...p):c.moveTo(...p)}
@@ -426,7 +486,7 @@ function accent(c,s,u,[,deco,o={}]){
         c.fillStyle=o.dark&&p>.5?col(90,8):o.color&&p>0?col(95,62):inkOf(s);
         if(o.type){c.textAlign='left';c.fillText(text,-k.w/2,4)}else{
           if(o.depth)for(let d=Math.round(14*p);d>0;d-=2){c.fillStyle=col(80,35);c.fillText(text,d,4+d);c.fillStyle=inkOf(s)}
-          if(o.glow){c.shadowColor=col(100,60);c.shadowBlur=45*p;c.fillText(text,0,4)}
+          if(o.glow){c.shadowColor=col(100,60);c.shadowBlur=(s.infographic?18:45)*p;c.fillText(text,0,4)}
           if(o.outline&&p>0){c.strokeStyle=col(90,55);c.lineWidth=18*p;c.lineJoin='round';c.strokeText(text,0,4)}
           c.fillText(text,0,4)}
       }else{c.fillStyle=inkOf(s);c.fillText(k.word,0,4)}
@@ -450,7 +510,7 @@ function data(s,max){
   let list=s.list.length?s.list:(()=>{const t=tokens(s.line),a=t.filter(k=>k.acc);return(a.length?a:t.filter(k=>k.word.length>3).slice(-3)).map(k=>k.word)})();
   if(!list.length)list=[s.line];
   const d=list.slice(0,max).map(x=>{const m=x.replace(/(\d) (?=\d{3})/g,'$1').match(/[+-]?\d+(?:[.,]\d+)?\s*%?/);
-    return{t:m?x.replace(/(\d) (?=\d{3})/g,'$1').replace(m[0],'').trim():x,v:m?Math.abs(parseFloat(m[0].replace(',','.'))):null,raw:m?m[0].trim():''}});
+    return{source:x,t:m?x.replace(/(\d) (?=\d{3})/g,'$1').replace(m[0],'').trim():x,v:m?Math.abs(parseFloat(m[0].replace(',','.'))):null,raw:m?m[0].trim():''}});
   const top=Math.max(...d.map(k=>k.v??0))||1;
   d.forEach(k=>k.f=k.v===null?1:k.raw.endsWith('%')?Math.min(1,k.v/100):k.v/top);
   return d;
@@ -458,12 +518,90 @@ function data(s,max){
 const count=(k,p)=>k.v===null?'':(Number.isInteger(k.v)?Math.round(k.v*p):(k.v*p).toFixed(1))+(k.raw.endsWith('%')?'%':'');
 const add=(id,name,max,draw)=>{animationNames[id]=name;animationGroups['Инфографика'].push(id);
   T[id]=(c,s,u)=>{const d=data(s,max),ink=s.dark?'#fff':'#111',out=clamp((u-s.d+.4)/.35)**2;
-    c.save();c.translate(-out*850,0);if(!s.overlay)words(c,s.list.length?s.head:s.line,230,58,u,99,s.dark);
+    c.save();c.translate(-out*850,0);words(c,s.list.length?s.head:s.line,230,58,u,99,s.dark);
     draw(c,d,u,ink,i=>eo((u-.35-i*.22)/.6),s);c.restore()}};
 
-add('igBars','Столбцы',5,(c,d,u,ink,p)=>{const w=560/d.length;line(c,[70,1000],[650,1000],eo(u/.5),5,ink);
-  d.forEach((k,i)=>{const h=440*k.f*back(p(i)*.9),x=80+i*w;rr(c,x+12,996-h,w-24,h,14,tone(i));txt(c,count(k,p(i)),x+w/2,960-h,38,ink,w);txt(c,k.t,x+w/2,1045,30,ink,w-10)})});
-add('igRows','Горизонтальные полосы',5,(c,d,u,ink,p)=>d.forEach((k,i)=>{const y=450+i*125;txt(c,k.t,90,y,34,ink,400,'left');txt(c,count(k,p(i)),630,y,34,ink,150,'right');rr(c,90,y+28,540,30,15,col(40,50,.25));rr(c,90,y+28,540*k.f*p(i),30,15,tone(i))}));
+// Одна и та же композиция в библиотеке, плеере и записи. Границы графика 48…672 × 320…960.
+function fitBlock(c,text,w,h,size){
+ const parts=String(text).trim().split(/\s+/);if(!parts[0])return {size,rows:[]};
+ // Сначала переносим целые слова, затем подбираем кегль для всей надписи.
+ const rowsAt=px=>{
+  c.font=font(px);const rows=[];let row='';
+  for(const word of parts){
+   const next=row?row+' '+word:word;
+   if(c.measureText(next).width>w-4){
+    if(!row||c.measureText(word).width>w-4)return null;
+    rows.push(row);row=word;
+   }else row=next;
+  }
+  rows.push(row);return rows.length*px*1.17<=h?rows:null;
+ };
+ let rows=rowsAt(size);
+ if(!rows){
+  let low=0,high=size;
+  for(let i=0;i<10;i++){const mid=(low+high)/2;if(rowsAt(mid))low=mid;else high=mid}
+  size=low;rows=rowsAt(size)||[parts.join(' ')];
+ }
+ return {rows,size};
+}
+function block(c,text,x,y,w,h,maxSize,color,align='center'){
+ const {rows,size}=fitBlock(c,text,w,h,maxSize);
+ rows.forEach((row,i)=>txt(c,row,x,y+(i-(rows.length-1)/2)*size*1.17,size,color,w,align));
+}
+function metric(c,k,p,x,y,w,size,color,align='center'){
+ const raw=k.raw,decimals=raw.match(/[.,](\d+)/)?.[1].length||0;
+ const value=p>=1||!Number.isFinite(k.v)||decimals>10?raw:
+  (raw.match(/^[+-]/)?.[0]||'')+(k.v*p).toFixed(decimals).replace('.',raw.includes(',')?',':'.')+(raw.endsWith('%')?'%':'');
+ c.font=font(size);
+ const scale=Math.min(1,w/Math.max(1,c.measureText(raw).width,c.measureText(value).width));
+ txt(c,value,x,y,size*scale,color,w,align);
+}
+const pitchFor=n=>Math.min(190,640/n);
+const rowY=(n,i)=>H/2+(i-(n-1)/2)*pitchFor(n);
+function chart(id,name,draw){
+ animationNames[id]=name;animationGroups['Инфографика'].push(id);
+ T[id]=(c,s,u)=>{
+  const d=data(s,id==='igBig'?1:5),ink=s.dark?'#fff':'#111';
+  // На короткой сцене оставляем последнюю треть для чтения всех значений.
+  const intro=.72+.17*(d.length-1),t=u*Math.max(1,intro/Math.max(.001,s.d*.66));
+  const p=i=>eo((t-.17*i)/.72);
+  c.save();
+  c.globalAlpha*=sm(t/.24)*sm((s.d-u)/Math.min(.18,s.d*.16));
+  if(s.preview)block(c,s.head,360,182,610,190,56,ink);
+  const zoom=.94+.06*eo(t/.55);
+  c.translate(W/2,H/2);c.scale(zoom,zoom);c.translate(-W/2,-H/2);
+  draw(c,d,p,ink,u);
+  c.restore();
+ };
+}
+chart('igBars','Столбцы',(c,d,p,ink)=>{
+ const step=624/d.length,top=Math.max(...d.map(k=>k.v))||1;
+ // Длинным подписям отдаём всю строку вместо узкого места под столбцом.
+ if(d.some(k=>fitBlock(c,k.t,step-12,110,24).size<24||fitBlock(c,k.raw,step-12,46,24).size<24))
+  return drawRows(c,d,p,ink);
+ if(d.every(k=>!k.t))c.translate(0,62);
+ line(c,[50,816],[670,816],p(0),4,ink);
+ d.forEach((k,i)=>{
+  const q=p(i),x=48+(i+.5)*step,h=416*(k.v/top)*q,w=Math.min(178,step-24);
+  const gradient=c.createLinearGradient(0,400,0,816);
+  gradient.addColorStop(0,col(92,75));gradient.addColorStop(1,col(87,48));
+  rr(c,x-w/2,812-h,w,h,Math.min(22,h/2),gradient);
+  metric(c,k,q,x,770-h,step-12,46,ink);
+  block(c,k.t,x,884,step-12,110,34,ink);
+ });
+});
+function drawRows(c,d,p,ink){
+ c.font=font(43);
+ const valueWidth=Math.min(300,Math.max(145,...d.map(k=>c.measureText(k.raw).width+8)));
+ d.forEach((k,i)=>{
+  const y=rowY(d.length,i),bar=pitchFor(d.length)*.24;
+  block(c,k.t,50,y-bar*.72,596-valueWidth,bar*2.35,40,ink,'left');
+  metric(c,k,p(i),670,y-bar*.72,valueWidth,43,ink,'right');
+  rr(c,50,y+bar*.78,620,bar,bar/2,'#ffffff30');
+  rr(c,50,y+bar*.78,620*k.f*p(i),bar,bar/2,col(90,65));
+ });
+}
+chart('igRows','Горизонтальные полосы',drawRows);
 add('igDonut','Круговая диаграмма',5,(c,d,u,ink,p)=>{const sum=d.reduce((n,k)=>n+(k.v??1),0)||1,all=eo((u-.3)/1.3)*6.283;let a=0;
   d.forEach((k,i)=>{const part=(k.v??1)/sum*6.283;arc(c,360,590,170,a-1.571,Math.min(a+part-.03,all)-1.571,90,tone(i));a+=part;
     const y=850+i*62;dot(c,150,y,15*back(p(i)),tone(i));c.save();c.globalAlpha=p(i);txt(c,k.t,185,y,32,ink,300,'left');txt(c,k.raw,590,y,32,ink,120,'right');c.restore()})});
@@ -472,19 +610,65 @@ add('igLine','График с точками',6,(c,d,u,ink,p)=>{for(let i=0;i<5;
   for(let i=1;i<P.length;i++)line(c,P[i-1],P[i],clamp((u-.4-i*.3)/.3),12,col(90,58));
   d.forEach((k,i)=>{const q=back((u-.4-i*.3)/.4);dot(c,...P[i],22*q,col(90,58));dot(c,...P[i],10*q,'#fff');if(q>0){txt(c,k.raw,P[i][0],P[i][1]-50,32,ink,110);txt(c,k.t,P[i][0],1010,28,ink,520/d.length)}})});
 add('igRings','Кольца прогресса',4,(c,d,u,ink,p)=>d.forEach((k,i)=>{const x=d.length<2?360:210+(i%2)*300,y=530+Math.floor(i/2)*350;arc(c,x,y,100,0,6.283,28,col(30,50,.25));arc(c,x,y,100,-1.571,-1.571+6.283*k.f*p(i),28,tone(i));txt(c,k.v===null?'✓':count(k,p(i)),x,y,46,ink,150);txt(c,k.t,x,y+155,30,ink,270)}));
-add('igBig','Большая цифра',1,(c,d,u,ink,p,s)=>{const m=s.line.match(/[+-]?\d[\d\s.,]*%?/),k=d[0],v=k.v!==null?count(k,eo((u-.3)/1.2)):m?m[0].trim():k.t;
-  for(let i=0;i<3;i++){const q=(u*.5+i/3)%1;arc(c,360,700,180+q*200,0,6.283,6,col(90,60,1-q))}
-  dot(c,360,700,230*back(u/.6),col(90,58));txt(c,v,360,705,150,col(90,8),390);txt(c,k.v!==null?k.t:'',360,1010,46,ink)});
-add('igSteps','Шаги по порядку',5,(c,d,u,ink,p)=>d.forEach((k,i)=>{const y=450+i*135;if(i)line(c,[140,y-135+42],[140,y-42],p(i),8,col(90,58));dot(c,140,y,42*back(p(i)),tone(i));txt(c,i+1,140,y+3,38,col(90,8));c.save();c.globalAlpha=p(i);txt(c,k.t+(k.raw?' '+k.raw:''),215+(1-p(i))*80,y,38,ink,430,'left');c.restore()}));
+chart('igBig','Большая цифра',(c,[k],p,ink,u)=>{
+ const q=p(0),cx=W/2,cy=H/2;
+ for(let i=0;i<3;i++){
+  const phase=(u*.48+i/3)%1;
+  arc(c,cx,cy,254+phase*56,0,Math.PI*2,4,col(92,75,.85*(1-phase)));
+ }
+ const gradient=c.createLinearGradient(180,405,535,860);
+ gradient.addColorStop(0,col(95,81));gradient.addColorStop(.58,col(92,62));gradient.addColorStop(1,col(88,47));
+ dot(c,cx,cy,250*(.76+.24*q),gradient);
+ metric(c,k,q,cx,cy-(k.t?48:0),410,164,col(85,8));
+ if(k.t)block(c,k.t,cx,cy+78,368,114,50,col(85,8));
+});
+chart('igSteps','Шаги по порядку',(c,d,p,ink)=>{
+ const step=pitchFor(d.length),r=Math.min(56,step*.35);
+ c.font=font(46);
+ const labelWidth=Math.min(474,Math.max(...d.map(k=>c.measureText(k.source).width+4)));
+ const cx=(W-labelWidth-84+r)/2;
+ d.forEach((k,i)=>{
+  const y=rowY(d.length,i),q=p(i);
+  if(i)line(c,[cx,y-step+r],[cx,y-r],q,7,col(88,62));
+  c.save();c.globalAlpha*=q;
+  dot(c,cx,y,r*(.75+.25*q),col(90,64));
+  txt(c,i+1,cx,y+2,r,col(90,8),r*1.6);
+  block(c,k.source,cx+84,y+12*(1-q),474,step-28,46,ink,'left');
+  c.restore();
+ });
+});
 add('igVersus','Сравнение VS',2,(c,d,u,ink,p)=>{d.forEach((k,i)=>{const x=(i?390:60)+(1-p(i))*(i?500:-500);rr(c,x,470,270,460,30,i?col(30,30):col(90,55));txt(c,k.v===null?(i?'B':'A'):count(k,p(i)),x+135,650,80,i?'#fff':col(90,8),240);txt(c,k.t,x+135,820,34,i?'#fff':col(90,8),240)});const q=back((u-.9)/.5);dot(c,360,700,58*q,'#fff');if(q>0)txt(c,'VS',360,704,44*q,'#111')});
 add('igFunnel','Воронка',5,(c,d,u,ink,p)=>{const h=Math.min(120,620/d.length);d.forEach((k,i)=>{const w=(580-i*(360/d.length))*p(i),w2=Math.max(0,w-360/d.length*p(i)),y=430+i*(h+10);c.fillStyle=tone(i);c.beginPath();c.moveTo(360-w/2,y);c.lineTo(360+w/2,y);c.lineTo(360+w2/2,y+h);c.lineTo(360-w2/2,y+h);c.fill();if(p(i)>.6)txt(c,k.t+(k.raw?' '+k.raw:''),360,y+h/2,32,col(90,8),w2-10)})});
 add('igPyramid','Пирамида',5,(c,d,u,ink,p)=>{const h=Math.min(130,620/d.length);d.forEach((k,i)=>{const w=260+i*(340/d.length),y=430+i*(h+12)+(1-p(d.length-1-i))*600;rr(c,360-w/2,y,w,h,16,tone(i));txt(c,k.t+(k.raw?' '+k.raw:''),360,y+h/2,34,col(90,8),w-30)})});
-add('igCheck','Чек-лист',5,(c,d,u,ink,p)=>d.forEach((k,i)=>{const y=470+i*125,q=p(i);c.save();c.globalAlpha=q;const x=(1-q)*400;rr(c,70+x,y-50,580,100,24,'#fff');dot(c,130+x,y,32,col(90,55));const t=clamp((u-.75-i*.22)/.25);line(c,[115+x,y],[126+x,y+12],clamp(t*2),8,'#fff');line(c,[126+x,y+12],[147+x,y-12],clamp(t*2-1),8,'#fff');txt(c,k.t+(k.raw?' '+k.raw:''),185+x,y,36,'#111',440,'left');c.restore()}));
+chart('igCheck','Чек-лист',(c,d,p)=>d.forEach((k,i)=>{
+ const step=pitchFor(d.length),h=step-20,q=p(i),y=rowY(d.length,i)+8*(1-q);
+ c.save();c.globalAlpha*=q;
+ rr(c,48,y-h/2,624,h,28,'#f8faf8');dot(c,112,y,36,col(90,58));
+ line(c,[96,y],[108,y+12],clamp(q*2),8,col(80,10));
+ line(c,[108,y+12],[130,y-12],clamp(q*2-1),8,col(80,10));
+ block(c,k.source,174,y,470,h-22,42,'#0c1411','left');
+ c.restore();
+}));
 add('igHub','Центр и связи',6,(c,d,u,ink,p)=>{const P=d.map((k,i)=>{const a=-1.571+i*6.283/d.length;return[360+Math.cos(a)*230,690+Math.sin(a)*300]});P.forEach((q,i)=>line(c,[360,690],q,p(i),7,col(80,55,.7)));dot(c,360,690,90*back(u/.6),col(90,58));dot(c,360,690,30,'#fff');d.forEach((k,i)=>{const q=back((u-.6-i*.22)/.5);if(q<=0)return;const[x,y]=P[i];rr(c,x-105*q,y-45*q,210*q,90*q,45*q,'#fff');txt(c,k.t+(k.raw?' '+k.raw:''),x,y,30*q,'#111',185)})});
 add('igGauge','Спидометр',1,(c,d,u,ink,p)=>{const k=d[0],f=(k.v===null?1:k.raw.endsWith('%')?k.f:.75)*eo((u-.4)/1.4),cy=780;arc(c,360,cy,240,Math.PI,Math.PI*2,70,col(30,50,.25));arc(c,360,cy,240,Math.PI,Math.PI*(1+f),70,col(90,58));for(let i=0;i<=10;i++){const a=Math.PI*(1+i/10);line(c,[360+Math.cos(a)*292,cy+Math.sin(a)*292],[360+Math.cos(a)*315,cy+Math.sin(a)*315],1,5,ink)}const a=Math.PI*(1+f);line(c,[360,cy],[360+Math.cos(a)*195,cy+Math.sin(a)*195],1,16,ink);dot(c,360,cy,30,ink);txt(c,k.v===null?k.t:count(k,eo((u-.4)/1.4)),360,900,90,ink);if(k.v!==null)txt(c,k.t,360,990,42,ink)});
 add('igTiles','Плитки с номерами',6,(c,d,u,ink,p)=>d.forEach((k,i)=>{const x=210+(i%2)*300,y=520+Math.floor(i/2)*250,q=back(p(i));if(q<=0)return;c.save();c.translate(x,y);c.scale(q,q);rr(c,-135,-110,270,220,28,tone(i));txt(c,k.raw||'0'+(i+1),0,-30,64,col(90,8),230);txt(c,k.t,0,55,30,col(90,8),240);c.restore()}));
 add('igCycle','Цикл со стрелками',5,(c,d,u,ink,p)=>{const n=d.length,A=i=>-1.571+i*6.283/n;d.forEach((k,i)=>{const a=A(i)+.34,b=a+(6.283/n-.68)*p(i);arc(c,360,700,230,a,b,14,col(90,58));if(p(i)>.9){const x=360+Math.cos(b)*230,y=700+Math.sin(b)*230;c.save();c.translate(x,y);c.rotate(b+1.571);c.fillStyle=col(90,58);c.beginPath();c.moveTo(26,0);c.lineTo(-10,-22);c.lineTo(-10,22);c.fill();c.restore()}});d.forEach((k,i)=>{const x=360+Math.cos(A(i))*230,y=700+Math.sin(A(i))*230,q=back(p(i));dot(c,x,y,75*q,'#fff');if(q>0){txt(c,k.raw||i+1,x,y-14,32*q,'#111',130);txt(c,k.t,x,y+24,22*q,'#111',135)}})});
-add('igTimeline','Хронология',5,(c,d,u,ink,p)=>{line(c,[360,420],[360,420+d.length*140],eo((u-.2)/1.4),8,col(90,58));d.forEach((k,i)=>{const y=480+i*135,side=i%2?1:-1,q=p(i);dot(c,360,y,22*back(q),'#fff');c.save();c.globalAlpha=q;const x=(i%2?405:55)+side*(1-q)*300;rr(c,x,y-48,260,96,18,tone(i));txt(c,k.t+(k.raw?' '+k.raw:''),x+130,y,30,col(90,8),235);c.restore()})});
+chart('igTimeline','Хронология',(c,d,p,ink)=>{
+ const step=pitchFor(d.length),h=step-14;
+ const wide=d.some(k=>fitBlock(c,k.source,244,h-12,24).size<24);
+ const axis=wide?76:360,width=wide?552:268;
+ d.forEach((k,i)=>{
+  const y=rowY(d.length,i),q=p(i),side=wide||i%2?1:-1,x=side===1?axis+44:48;
+  if(i)line(c,[axis,y-step],[axis,y],q,7,col(90,64));
+  c.save();c.globalAlpha*=q;
+  line(c,[axis,y],[axis+side*44,y],q,6,col(90,64));
+  dot(c,axis,y,16,ink);dot(c,axis,y,8,col(90,52));
+  c.translate(side*(q-1)*12,0);
+  rr(c,x,y-h/2,width,h,22,col(90,i%2?78:62));
+  block(c,k.source,x+width/2,y,width-24,h-12,wide?40:34,col(85,8));
+  c.restore();
+ });
+});
 
 /* стопка: у каждой карточки свой текст под её же углом */
 T.stackCards=(c,s,u)=>{const d=data(s,4),out=clamp((u-s.d+.4)/.35)**2,step=Math.min(.6,(s.d-.9)/d.length),ang=[-.08,.06,-.05,.08];
@@ -570,17 +754,46 @@ function scheduleVoice(position,lead=.05){
  for(const scene of scenes)for(const segment of scene.segments){const voice=segment.voice;if(!voice)continue;const start=scene.a+segment.a,length=voice.end-voice.start,offset=Math.max(0,position-start);if(offset>=length)continue;const source=audioCtx.createBufferSource();source.buffer=voicePlan.buffer;source.connect(audioBus);source.start(audioClockStart+Math.max(0,start-position),voice.start+offset,length-offset);audioSources.push(source)}
 }
 function stop(){const position=raf?playerTime():currentTime;stopAudioSources();if(audioBus){audioBus.disconnect();audioBus=null}if(raf){currentTime=Math.max(0,Math.min(dur,position));cancelAnimationFrame(raf);raf=0;showPosition(currentTime)}if(rec?.state==='recording')rec.stop();$('play').textContent='Воспроизвести'}
+// При первом запуске AVC браузер может пропустить первые кадры, пока загружается кодировщик.
+// Пробные кадры живут только в памяти и не входят в файл или таймлайн.
+let mp4Ready=false;
+async function prepareMp4(type){
+ const cv=mk(),c=cv.getContext('2d'),stream=cv.captureStream(30);
+ let timer,timeout,probe;
+ try{
+  probe=new MediaRecorder(stream,{mimeType:type,videoBitsPerSecond:8e6});
+  await new Promise(resolve=>{
+   let n=0;
+   probe.ondataavailable=e=>{if(e.data.size){mp4Ready=true;resolve()}};
+   probe.onerror=()=>resolve();
+   probe.start(150);
+   timer=setInterval(()=>{c.fillStyle=n++%2?'#111':'#222';c.fillRect(0,0,W,H)},34);
+   timeout=setTimeout(resolve,3000);
+  });
+ }finally{
+  clearInterval(timer);clearTimeout(timeout);
+  if(probe?.state==='recording')probe.stop();
+  stream.getTracks().forEach(track=>track.stop());
+ }
+}
 async function run(record){
   stop();direct();if(!scenes.length){$('msg').textContent=planError||'Введите сценарий: одна строка — одна сцена.';return}await document.fonts.load(font(80));
-  if(record||currentTime>=dur-.001)showPosition(0);
   const hasVoice=scenes.some(s=>s.segments.some(segment=>segment.voice));let recordingAudio=null;
+  const type=record&&(hasVoice?['video/webm;codecs=vp9,opus','video/webm;codecs=vp8,opus','video/webm','video/mp4;codecs=avc1,mp4a.40.2']:['video/mp4;codecs=avc1','video/webm;codecs=vp9','video/webm']).find(t=>MediaRecorder.isTypeSupported(t));
+  if(record&&!type)throw Error('Браузер не поддерживает запись видео в нужном формате');
+  if(type==='video/mp4;codecs=avc1'&&!mp4Ready){
+   const initial=scenes;
+   $('rec').disabled=$('play').disabled=true;$('msg').textContent='Подготовка записи MP4…';
+   try{await prepareMp4(type)}finally{$('rec').disabled=$('play').disabled=false}
+   if(initial!==scenes||$('editor').hidden){$('msg').textContent='Подготовка записи отменена.';return}
+  }
+  if(record||currentTime>=dur-.001)showPosition(0);
   if(hasVoice){audioCtx??=new AudioContext();await audioCtx.resume();audioBus=audioCtx.createGain();audioBus.connect(audioCtx.destination);if(record){recordingAudio=audioCtx.createMediaStreamDestination();audioBus.connect(recordingAudio)}}
   if(record){
     const stream=$('cv').captureStream(30);if(recordingAudio){const tracks=recordingAudio.stream.getAudioTracks();if(!tracks.length)throw Error('Не удалось подключить озвучку к записи');tracks.forEach(track=>stream.addTrack(track))}
-    const type=(hasVoice?['video/webm;codecs=vp9,opus','video/webm;codecs=vp8,opus','video/webm','video/mp4;codecs=avc1,mp4a.40.2']:['video/mp4;codecs=avc1','video/webm;codecs=vp9','video/webm']).find(t=>MediaRecorder.isTypeSupported(t));if(!type)throw Error('Браузер не поддерживает запись видео в нужном формате');
     const chunks=[],r=rec=new MediaRecorder(stream,{mimeType:type,videoBitsPerSecond:8e6});
     r.ondataavailable=e=>chunks.push(e.data);
-    r.onstop=()=>{$('rec').disabled=false;$('seek').disabled=false;if(!r.done){$('msg').textContent='Запись остановлена, файл не сохранён.';return}
+    r.onstop=()=>{stream.getTracks().forEach(track=>track.stop());$('rec').disabled=false;$('seek').disabled=false;if(!r.done){$('msg').textContent='Запись остановлена, файл не сохранён.';return}
       const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(chunks,{type}));a.download='video.'+(type.includes('mp4')?'mp4':'webm');a.click();$('msg').textContent='Видео сохранено.'};
     draw(0);r.start();$('rec').disabled=true;$('seek').disabled=true;$('msg').textContent='Идёт запись. Не переключайте вкладку.';
   }

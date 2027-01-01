@@ -525,46 +525,322 @@ const BG=GROUPS.flatMap(([group,f,names])=>names.split(',').map((name,n)=>[name,
 // Длительность в секундах. Для мягких раскрытий поле задаёт порядок проявления фона.
 const TRANSITIONS={
  trfade:  {group:'Свет',name:'Растворение',seconds:.82},
- trfocus: {group:'Свет',name:'Смена фокуса',seconds:.94,blur:.98,zoom:.1},
- trglow:  {group:'Свет',name:'Северное сияние',seconds:1.04,light:.32},
- trdusk:  {group:'Свет',name:'Бархатная тень',seconds:.98,shade:.64,pull:.18},
- trleft:  {group:'Камера',name:'Панорама',seconds:.92,x:-.23,blur:.28},
- trup:    {group:'Камера',name:'Плавный подъём',seconds:.96,y:-.18,blur:.24},
- trzoom:  {group:'Камера',name:'Погружение',seconds:.92,zoom:.96,blur:.54},
- trorbit: {group:'Камера',name:'Орбита',seconds:1.08,turn:.24,x:.1,arc:.068},
- triris:  {group:'Глубина',name:'Мягкий круг',seconds:1.02,zoom:.23,field:(x,y,r)=>r},
- trinward:{group:'Глубина',name:'К центру',seconds:.98,pull:.34,field:(x,y,r)=>-r},
- trtwins: {group:'Глубина',name:'Сближение',seconds:1.08,field:(x,y)=>Math.min(Math.hypot(x-.32,y+.94),Math.hypot(x+.32,y-.94))},
- trbloom: {group:'Глубина',name:'Раскрытие',seconds:1.12,turn:.11,field:(x,y,r,a)=>r*(1+.29*Math.cos(5*a+.75*r))},
- trtide:  {group:'Течение',name:'Прилив',seconds:1.04,y:-.055,field:(x,y)=>-y+.38*Math.sin(3*x+1.6*y)+.13*Math.sin(4*y-x)},
- trmist:  {group:'Течение',name:'Облака',seconds:1.16,field:(x,y)=>.45*Math.sin(3*x+2*y)+.29*Math.sin(5*y-1.6*x)+.22*Math.cos(6*x-y)+.3*y},
- trink:   {group:'Течение',name:'Чернила',seconds:1.12,field:(x,y)=>Math.hypot(x+.73,y+.8)+.22*Math.sin(4*y+2*x)+.13*Math.cos(5*x-3*y)},
- trwhirl: {group:'Течение',name:'Водоворот',seconds:1.18,turn:-.17,field:(x,y,r,a)=>r+.65*Math.sin(2*a+4*r)*Math.min(1,r*2)}
+ trfocus: {group:'Свет',name:'Смена фокуса',seconds:1.04,blur:.98,zoom:.51,pull:.25,field:(x,y)=>x-y},
+ trglow:  {group:'Свет',name:'Северное сияние',seconds:1.16,light:.36,y:.14,moving:true,field:(x,y,r,a,p)=>x+.43*Math.sin(2.2*y+p*4)},
+ trdusk:  {group:'Свет',name:'Бархатная тень',seconds:1.12,shade:.69,turn:.22,pull:.48,field:(x,y)=>Math.hypot(x-1.6,y+1.9)},
+ trleft:  {group:'Камера',name:'Панорама',seconds:1.04,x:-.58,blur:.17,field:(x,y)=>-x-.09*y*y},
+ trup:    {group:'Камера',name:'Плавный подъём',seconds:1.12,y:-.43,blur:.19,field:(x,y)=>-y-.34*x*x},
+ trzoom:  {group:'Камера',name:'Погружение',seconds:1.04,zoom:2.1,blur:.46,field:(x,y)=>Math.hypot(x-.2,y+.3)},
+ trorbit: {group:'Камера',name:'Орбита',seconds:1.24,turn:.86,x:.18,arc:.11,field:(x,y)=>Math.hypot(x+1.8,y+1.1)},
+ triris:  {group:'Глубина',name:'Мягкий круг',seconds:1.08,zoom:.34,pull:.65,field:(x,y,r)=>r},
+ trinward:{group:'Глубина',name:'К центру',seconds:1.1,pull:1.12,field:(x,y,r)=>-r},
+ trtwins: {group:'Глубина',name:'Сближение',seconds:1.14,pull:.44,moving:true,field:(x,y,r,a,p)=>Math.min(Math.hypot(x-.45*(1-p),y-1.4*(1-p)),Math.hypot(x+.45*(1-p),y+1.4*(1-p)))},
+ trbloom: {group:'Глубина',name:'Раскрытие',seconds:1.2,turn:.41,moving:true,field:(x,y,r,a,p)=>r*(1-.33*Math.cos(5*a-3*p+.75*r))},
+ trtide:  {group:'Течение',name:'Прилив',seconds:1.28,y:-.23,arc:.06,moving:true,field:(x,y,r,a,p)=>-y+.42*Math.sin(3.65*x-5.3*p)+.14*Math.sin(7.3*x-10.6*p+.65)},
+ trmist:  {group:'Течение',name:'Облака',seconds:1.25,blur:.54,x:-.16,y:.12,moving:true,field:(x,y,r,a,p)=>.45*Math.sin(3*x+2*y+p*3)+.29*Math.sin(5*y-1.6*x-p*2)+.22*Math.cos(6*x-y)+.3*y},
+ trink:   {group:'Течение',name:'Чернила',seconds:1.36,arc:.045,pull:.31,moving:true,field:(x,y,r,a,p)=>{
+  const u=x+.19*Math.sin(4*y+3*p)+.095*Math.cos(9*x+2*y),v=y+.15*Math.sin(5*x-p*4)+.065*Math.cos(13*y-6*x);
+  return Math.min(Math.hypot(u+.46,v+.74),Math.hypot(u-.61,v-.44)+.39,Math.hypot(u+.54,v-1.3)+.72,Math.hypot(u-.68,v+1.3)+.62);
+ }},
+ trwhirl: {group:'Течение',name:'Водоворот',seconds:1.4,turn:1.16,moving:true,field:(x,y,r,a,p)=>r-.54*Math.sin(3*a+5.4*r-6*p)*Math.min(1,r*2)}
 };
 const transitionIds=Object.keys(TRANSITIONS);
+// Координаты отсчитываются от центра, в единицах ширины кадра. Обе текстуры движутся.
+const transitionFragment=`#version 300 es
+precision highp float;
+precision highp int;
+in vec2 uv;
+out vec4 fragment;
+uniform sampler2D previousFrame, nextFrame;
+uniform int effect;
+uniform float progress, strength, hue;
+${transitionIds.map((name,i)=>'#define '+name+' '+i).join('\n')}
+
+const vec2 size=vec2(1.,16./9.);
+const float PI=3.14159265;
+mat2 rotateBy(float a){float c=cos(a), s=sin(a);return mat2(c,s,-s,c);}
+float sq(float a){return a*a;}
+float bell(float distance,float width){return exp(-sq(distance/width));}
+float edge(float d,float softness){return smoothstep(-softness,softness,d);}
+float hash(vec2 p){
+ vec3 p3=fract(p.xyx*vec3(.1031,.1030,.0973));
+ p3+=dot(p3,p3.yzx+33.33);
+ return fract((p3.x+p3.y)*p3.z);
+}
+float noise(vec2 p){
+ vec2 a=floor(p),u=fract(p);u=u*u*(3.-2.*u);
+ return mix(mix(hash(a),hash(a+vec2(1,0)),u.x),mix(hash(a+vec2(0,1)),hash(a+1.),u.x),u.y)-.5;
+}
+float clouds(vec2 p){
+ mat2 basis=mat2(1.63,1.27,-1.27,1.63);
+ float f=noise(p);p=basis*p+3.1;
+ f+=.5*noise(p);p=basis*p-2.7;
+ f+=.25*noise(p);return f+.125*noise(basis*p);
+}
+// Смешение капель с плавной перемычкой в месте слияния.
+float joinDrops(float a,float b,float k){
+ float h=max(k-abs(a-b),0.)/k;
+ return min(a,b)-h*h*k*.25;
+}
+vec2 lens(vec2 pos,vec2 origin,float factor){return origin+(pos-origin)*factor;}
+vec3 tone(float shift){return .57+.4*cos(6.283185*(hue+shift+vec3(0.,-.33333,.33333)));}
+vec3 sampleLayer(sampler2D image,vec2 coord,vec2 velocity,float blur){
+ vec2 at=coord/size+.5;
+ vec3 rgb=texture(image,at,blur).rgb;
+ if(dot(velocity,velocity)>.0000001){
+  vec2 stepUV=velocity/size;
+  rgb=.34*rgb+.23*(texture(image,at+stepUV,blur).rgb+texture(image,at-stepUV,blur).rgb)
+      +.10*(texture(image,at+2.*stepUV,blur).rgb+texture(image,at-2.*stepUV,blur).rgb);
+ }
+ return rgb;
+}
+void main(){
+ float p=progress,back=1.-p,pulse=4.*p*back;
+ vec2 q=(uv-.5)*size;
+ float r=length(q),angle=atan(q.y,q.x);
+ vec2 dir=q/max(r,.0001);
+ vec2 a=q,b=q,velocity=vec2(0.);
+ float reveal=p,blur=0.,light=1.;
+ vec3 glow=vec3(0.);
+ if(effect==trfocus){
+  // Дыхание объектива: плоскость резкости переходит от ближнего угла к дальнему.
+  float sweep=1.96*p-.48-.58*uv.x-.42*(1.-uv.y);
+  float focus=bell(sweep,.32);
+  a=lens(q,vec2(-.27,.39),1.-.39*p);
+  b=lens(q,vec2(.31,-.42),1.-.36*back);
+  reveal=edge(sweep,.32);
+  blur=4.8*focus*pulse;
+  glow=tone(.07)*focus*.09;
+ }else if(effect==trglow){
+  float arc=sin(3.2*q.y+4.*p)+.38*sin(7.*q.y+6.*p);
+  float d=1.88*p-.94-q.x+.19*arc*pulse;
+  float flare=bell(d,.28);
+  a=q+vec2(.18*arc*p,-.23*p);
+  b=q+vec2(-.14*arc*back,.24*back);
+  reveal=edge(d,.27);
+  glow=.32*flare*tone(.13*q.y+.15*p)+.14*bell(d-.22,.19)*tone(-.17);
+  blur=2.*flare*pulse;
+ }else if(effect==trdusk){
+  vec2 pivot=vec2(.74,-.92);
+  float d=2.92*p-.19-length(q-pivot);
+  float shade=bell(d,.48);
+  a=rotateBy(.16*p)*q*(1.-.34*p);
+  b=rotateBy(-.13*back)*q*(1.-.46*back);
+  reveal=edge(d,.32);
+  light=1.-.88*shade;
+  glow=.055*tone(.13)*bell(d-.41,.23);
+ }else if(effect==trleft){
+  // Горизонтальная панорама с небольшим изгибом перспективы и смазом вдоль движения.
+  float x=q.x+p-.5+.13*pulse*sq(q.y);
+  vec2 bend=vec2(1.-.25*pulse,1.-.20*pulse+.12*pulse*sq(x));
+  a=vec2(x+.5,q.y)*bend;b=vec2(x-.5,q.y)*bend;
+  reveal=edge(x,.22);
+  velocity=vec2(.005,0.)*pulse;
+  blur=1.25*pulse;
+ }else if(effect==trup){
+  // Вертикальный пролёт с наклоном в глубину.
+  float y=q.y+(p-.5)*size.y+.28*pulse*(sq(q.x)-.08);
+  float tilt=1.-pulse*(.25+.21*q.y);
+  a=vec2(q.x*tilt,(y+size.y*.5)*(1.-.31*pulse));
+  b=vec2(q.x*tilt,(y-size.y*.5)*(1.-.31*pulse));
+  reveal=edge(y,.34);
+  velocity=vec2(.002*q.x,.007)*pulse;blur=1.3*pulse;
+ }else if(effect==trzoom){
+  vec2 axis=vec2(.09,-.16)*pulse;
+  vec2 path=q-axis;
+  float radius=length(path);
+  a=axis+path*exp(-2.15*p)/(1.+.44*pulse*radius);
+  b=axis+path*(1.+.67*back)/(1.+.23*pulse*radius);
+  reveal=edge(1.74*p-.39-radius*.85,.35);
+  velocity=path*.016*pulse;blur=1.42*pulse;
+  glow=.12*tone(.04)*bell(radius,.37);
+ }else if(effect==trorbit){
+  vec2 pivot=vec2(-.38,.26);
+  vec2 spin=q-pivot;
+  a=pivot+rotateBy(-1.04*p)*spin*(1.-.38*p);
+  b=pivot+rotateBy(1.04*back)*spin*(1.-.38*back);
+  float arc=length(q-vec2(-.92,-.53))-.99;
+  reveal=edge(2.42*(p-.5)-arc,.34);
+  velocity=vec2(-spin.y,spin.x)*.006*pulse;
+ }else if(effect==triris){
+  // Линза расширяется, преломляя сетку на пути.
+  float d=p*1.48-.21-r,lensEdge=bell(d,.16);
+  a=q*(1.-.28*lensEdge*pulse);
+  b=q*(1.-.54*back-.13*lensEdge*pulse);
+  reveal=edge(d,.132);
+  glow=tone(.04)*(.16*lensEdge+.06*bell(d+.06,.26));
+ }else if(effect==trinward){
+  float d=r-(1.26-1.52*p),pinch=bell(d,.22);
+  a=q*(1.+1.54*p*p+.42*pulse*pinch);
+  b=q*(1.-.53*back);
+  reveal=edge(d,.19);
+  light=1.-.38*pinch;
+  velocity=dir*(.012*pulse*pinch);
+ }else if(effect==trtwins){
+  vec2 center=vec2(.29,.84)*(1.-p);
+  float side=tanh(6.*(q.y+.32*q.x));
+  vec2 v=q-center*side;
+  float d=.99*p+.48*p*p-.15-joinDrops(length(q-center),length(q+center),.23);
+  float rim=bell(d,.15);
+  a=q+center*side*pulse*.47;
+  b=q-v*(.48*back+.17*rim*pulse);
+  reveal=edge(d,.155);
+  glow=tone(-.11*side)*.17*rim;
+ }else if(effect==trbloom){
+  float petal=cos(5.*angle-3.1*p+1.5*r);
+  float d=1.58*p-.24-r+.16*petal*smoothstep(0.,.44,r);
+  a=rotateBy(.33*p)*q*(1.-.22*pulse*(1.+petal));
+  b=rotateBy(-.35*back)*q*(1.-.47*back);
+  reveal=edge(d,.15);
+  glow=.17*bell(d,.17)*tone(.08*petal);
+ }else if(effect==trtide){
+  // Движущийся гребень, обратная волна и преломление под поверхностью.
+  float phase=7.3*q.x-5.3*p;
+  float wave=.215*sin(phase)+.068*sin(2.*phase+.65)+.06*cos(4.5*q.x+4.*p);
+  float d=q.y+2.55*(p-.5)-wave*pulse;
+  float crest=bell(d,.21),swell=bell(d-.25,.36);
+  vec2 roll=vec2(.095*cos(phase)+.055*sin(2.*phase),.15+.09*sin(phase));
+  a=q*(1.-.19*p)+pulse*roll*crest+vec2(-.075,.25)*p;
+  b=q*(1.-.24*back)+vec2(.125,-.31)*back
+       +pulse*vec2(.068*cos(phase+5.*d),.105*sin(phase-3.*d))*swell;
+  reveal=edge(d,.15);
+  light=1.-.22*bell(d-.17,.13);
+  glow=(.23*tone(.09)+.055)*crest+.105*tone(-.07)*bell(d-.39,.18);
+ }else if(effect==trmist){
+  vec2 drift=vec2(.62*p,-.42*p);
+  float n=clouds(q*2.35+drift),m=clouds(q*3.1-drift+vec2(n,.2));
+  float d=2.9*(p-.5)+.46*q.x-.54*q.y+.62*n+.35*m;
+  float fog=bell(d,.38);
+  a=q+vec2(.31*p,-.15*p)+vec2(n,m)*pulse*.18;
+  b=q-vec2(.12*back,-.36*back)-vec2(m,n)*pulse*.13;
+  reveal=edge(d,.29);blur=3.4*fog*pulse;
+  glow=(vec3(.14)+tone(.08)*.1)*fog;
+ }else if(effect==trink){
+  // Капли разного размера растут с задержкой и смешиваются в турбулентном потоке.
+  vec2 flow=vec2(clouds(q*3.2+vec2(p*.83,-p)),clouds(q*3.6+vec2(6.2-p,p*.7)));
+  vec2 ink=q+.19*flow+.05*vec2(sin(14.*q.y+4.*p),cos(11.*q.x-3.*p));
+  float spread=p*(.73+.54*p);
+  float sdf=length(ink-vec2(-.22,-.34))+.095-spread;
+  sdf=joinDrops(sdf,length(ink-vec2(.31,.22))+.32-spread,.14);
+  sdf=joinDrops(sdf,length(ink-vec2(-.23,.66))+.5-spread,.11);
+  sdf=joinDrops(sdf,length(ink-vec2(.35,-.67))+.38-spread,.09);
+  float d=-sdf+.045*clouds(ink*9.+p);
+  float plume=bell(d,.19);
+  a=q+.21*flow*pulse*plume+vec2(-.12,-.12)*p;
+  b=lens(q,vec2(-.2,-.32),1.-.36*back)-.17*flow*pulse;
+  reveal=edge(d,.095);
+  light=1.-.48*bell(d-.048,.12);
+  glow=tone(.24*flow.x-.08)*(.19*plume+.11*bell(d-.2,.115));
+ }else if(effect==trwhirl){
+  // Вращение быстрее у оси. Входящий фон продолжает вращение выходящего.
+  float twist=exp(-2.65*r);
+  float arms=sin(3.*angle+11.*r-6.*p+.45*sin(angle+4.*r))*smoothstep(0.,.22,r);
+  float d=1.67*p-.31-r+.245*arms*pulse;
+  a=rotateBy(-p*(.52+5.9*twist))*q*(1.-.32*p);
+  b=rotateBy(back*(.52+5.9*twist))*q*(1.-.45*back);
+  reveal=edge(d,.14);
+  velocity=vec2(-q.y,q.x)*.013*pulse;
+  light=1.-.46*bell(r,.19);
+  glow=tone(.09*arms)*(.18*bell(d,.14)+.13*(.5+.5*arms)*bell(r-.38,.3));
+ }
+ // Движение затухает на коротких репликах. На концах ровно исходный и следующий кадр.
+ float gain=strength;
+ vec3 oldColor=sampleLayer(previousFrame,mix(q,a,gain),velocity*gain,blur*gain);
+ vec3 newColor=sampleLayer(nextFrame,mix(q,b,gain),velocity*gain,blur*gain);
+ reveal*=smoothstep(0.,.08,p);
+ reveal=mix(reveal,1.,smoothstep(.9,1.,p));
+ float alpha=mix(p,reveal,gain);
+ vec3 color=mix(oldColor,newColor,alpha);
+ fragment=vec4(color*mix(1.,light,pulse*gain)+glow*pulse*gain,1.);
+}`;
+// Отдельный холст обрабатывает только фоны. Надписи рисуются исходным 2D-контекстом.
+function createMotionRenderer(){
+ const surface=mk();
+ const gl=surface.getContext('webgl2',{alpha:false,antialias:false,depth:false,stencil:false});
+ if(!gl)return null;
+ const program=gl.createProgram();
+ function attach(type,code){
+  const shader=gl.createShader(type);
+  gl.shaderSource(shader,code);gl.compileShader(shader);gl.attachShader(program,shader);
+  gl.deleteShader(shader);return shader;
+ }
+ const vert=attach(gl.VERTEX_SHADER,`#version 300 es
+ out vec2 uv;
+ void main(){
+  vec2 pos=vec2(gl_VertexID==1?2.:0.,gl_VertexID==2?2.:0.);
+  uv=vec2(pos.x,1.-pos.y);gl_Position=vec4(pos*2.-1.,0.,1.);
+ }`);
+ const frag=attach(gl.FRAGMENT_SHADER,transitionFragment);
+ gl.linkProgram(program);
+ if(!gl.getProgramParameter(program,gl.LINK_STATUS)){
+  const reason=gl.getShaderInfoLog(vert)||gl.getShaderInfoLog(frag)||gl.getProgramInfoLog(program);
+  gl.deleteProgram(program);throw Error(reason);
+ }
+ gl.useProgram(program);
+ const uniform=name=>gl.getUniformLocation(program,name);
+ const kind=uniform('effect'),phase=uniform('progress'),gain=uniform('strength'),palette=uniform('hue');
+ const textures=['previousFrame','nextFrame'].map((name,i)=>{
+  const texture=gl.createTexture();
+  gl.activeTexture(gl.TEXTURE0+i);gl.bindTexture(gl.TEXTURE_2D,texture);
+  gl.texStorage2D(gl.TEXTURE_2D,1+Math.floor(Math.log2(Math.max(W,H))),gl.RGBA8,W,H);
+  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.MIRRORED_REPEAT);
+  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.MIRRORED_REPEAT);
+  gl.uniform1i(uniform(name),i);return texture;
+ });
+ surface.addEventListener('webglcontextlost',event=>{event.preventDefault();motionRenderer=null});
+ surface.addEventListener('webglcontextrestored',()=>{motionRenderer=undefined});
+ return (c,id,p,strength)=>{
+  if(gl.isContextLost())return false;
+  for(let i=0;i<2;i++){
+   gl.activeTexture(gl.TEXTURE0+i);gl.bindTexture(gl.TEXTURE_2D,textures[i]);
+   gl.texSubImage2D(gl.TEXTURE_2D,0,0,0,gl.RGBA,gl.UNSIGNED_BYTE,i?B:A);
+   gl.generateMipmap(gl.TEXTURE_2D);
+  }
+  gl.uniform1i(kind,transitionIds.indexOf(id));gl.uniform1f(phase,p);
+  gl.uniform1f(gain,strength);gl.uniform1f(palette,hue/360);
+  gl.drawArrays(gl.TRIANGLES,0,3);
+  c.drawImage(surface,0,0);return true;
+ };
+}
+let motionRenderer;
+function initMotion(){
+ if(motionRenderer!==undefined)return;
+ try{motionRenderer=createMotionRenderer()}
+ catch(error){console.warn('Переходы Canvas 2D',error);motionRenderer=null}
+}
 const transitionLayer=mk(),maskCanvas=document.createElement('canvas'),focusCanvas=document.createElement('canvas');
 maskCanvas.width=144;maskCanvas.height=256;
 focusCanvas.width=180;focusCanvas.height=320;
 const maskContext=maskCanvas.getContext('2d'),maskPixels=maskContext.createImageData(144,256);
 const transitionFields=new Map();
+let polarGrid;
 function softMask(effect,p,strength){
- // Геометрия постоянна, каждый кадр обновляется только прозрачность маленькой маски.
+ // В режиме Canvas 2D сохраняем полярные координаты, но пересчитываем подвижные контуры.
  let values=transitionFields.get(effect);
  const {width:w,height:h}=maskCanvas;
- if(!values){
-  values=new Float32Array(w*h);
+ if(!polarGrid){
+  polarGrid=new Float32Array(2*w*h);
+  for(let j=0;j<h;j++)for(let i=0;i<w;i++){
+   const x=(2*i+1-w)/w,y=(2*j+1-h)/w,k=2*(j*w+i);
+   polarGrid[k]=Math.hypot(x,y);polarGrid[k+1]=Math.atan2(y,x);
+  }
+ }
+ if(!values||effect.moving){
+  values??=new Float32Array(w*h);
   let low=Infinity,high=-Infinity;
   for(let j=0;j<h;j++)for(let i=0;i<w;i++){
-   const x=(2*i+1-w)/w,y=(2*j+1-h)/w;
-   const v=effect.field(x,y,Math.hypot(x,y),Math.atan2(y,x));
+   const x=(2*i+1-w)/w,y=(2*j+1-h)/w,k=2*(j*w+i);
+   const v=effect.field(x,y,polarGrid[k],polarGrid[k+1],p);
    values[j*w+i]=v;low=Math.min(low,v);high=Math.max(high,v);
   }
   for(let i=0;i<values.length;i++)values[i]=(values[i]-low)/(high-low);
   transitionFields.set(effect,values);
  }
- const pixels=maskPixels.data;
+ const pixels=maskPixels.data,width=effect.moving ? .23 : .34;
  for(let i=0;i<values.length;i++){
-  const reveal=sm((p*1.48-values[i])/.48);
+  const reveal=sm((p*(1+width)-values[i])/width);
   pixels[i*4+3]=255*(p+(reveal-p)*strength);
  }
  maskContext.putImageData(maskPixels,0,0);
@@ -594,7 +870,12 @@ function blendBackgrounds(c,id,progress,seconds){
  const effect=TRANSITIONS[id],p=sm(progress);
  if(p<=0||p>=1){c.drawImage(p<=0?A:B,0,0);return}
  // На очень коротких репликах уменьшаем размах камеры и интенсивность света.
- const strength=Math.min(1,seconds/effect.seconds),pulse=4*p*(1-p)*strength;
+ const strength=Math.min(1,Math.sqrt(seconds/effect.seconds)),pulse=4*p*(1-p)*strength;
+ if(id!=='trfade'){
+  initMotion();
+  if(motionRenderer?.(c,id,p,strength))return;
+ }
+ // Резервный вариант для браузеров без WebGL 2.
  c.save();
  cameraLayer(c,A,effect,p*strength,1);
  if(effect.field){
@@ -1223,4 +1504,5 @@ $('ai').onclick=async()=>{
   $('ai').disabled=false;
 };
 direct();showPosition(0);document.fonts.load(font(80)).then(()=>draw(0));
+if(window.requestIdleCallback)requestIdleCallback(initMotion,{timeout:1500});
 </script></body></html>

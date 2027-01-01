@@ -97,7 +97,25 @@ const sceneCharts=['igBig','igBars','igRows','igSteps','igCheck','igTimeline'];
 const infographicsCatalog=new Map(),chartChoices=new Map();
 {
  let group;
- for(const row of String.raw`#Продажи
+ for(const row of String.raw`#Графики
+Линия с заливкой~динамик~area~activity~12;35;24;58;74
+Ломаная с маркерами~график~plot~activity~15;42;35;62
+Столбцы от нуля~столбц~columns~activity~14;30;21;45
+Горизонтальный рейтинг~ранжир~bars~activity~Поиск 42%;Блог 36%;Почта 22%
+Точечная шкала~доля~matrix~target~68%
+Разрез круга~структур~sectors~target~Поиск 50%;Сайт 30%;Блог 20%
+Радиальные шкалы~прогресс~radial~target~74%;52%;33%
+Гантель сравнения~разниц~dumbbell~activity~32%;78%
+#Схемы
+Дерево решений~ветв|вариант~tree~users-round~Сайт;Приложение;Магазин
+Развилка~направлени~fork~send~Онлайн;Офлайн
+Орбитальные связи~экосистем~orbit~globe~Платформа;Сервис;Команда
+Поток данных~поток~stream~code-xml~Ввод;Обработка;Результат
+Ломаный маршрут~последовательност~zigzag~map-pin~Идея;Прототип;Проверка;Релиз
+Карта точек~географ|город~points~map-pin~Москва;Казань;Сочи
+Временная ось~вехи~axis~calendar-days~2015;2019;2023;2026
+Кольцо этапов~оборотн~loop~clock~План;Запуск;Анализ
+#Продажи
 Выручка~выруч|оборот~receipt~banknote~1 250 000 ₽
 Заказы~заказ~cart~shopping-cart~380 заказов
 Средний чек~средн\S*\s+чек~ticket~credit-card~2 490 ₽
@@ -249,6 +267,57 @@ function infographicFor(line,recommendation,index){
  return null;
 }
 
+// Слова-якоря нужны для синхронизации, подписи и форматирование живут отдельно.
+function designGraphic(line,recommendation,index){
+ const graphic=infographicFor(line,recommendation,index);
+ if(!graphic)return null;
+ const text=line.replace(/[\[\]]/g,'').toLowerCase(),items=graphic.items,n=items.length;
+ const locked=chartChoices.get(index)?.line===line;
+ const nums=items.map(v=>v.match(/[+−-]?\d+(?: \d{3})*(?:[.,]\d+)?/)?.[0]);
+ const numeric=nums.every(Boolean),pct=items.every(v=>/%|процент/i.test(v));
+ const total=pct&&numeric?nums.reduce((r,x)=>r+Number(x?.replace(',','.')),0):0;
+ let m=graphic.id.slice(3);
+ if(!locked){
+  if(graphic.id==='igBig')m='board';
+  if(n>1){
+   if(items.every(v=>/^(?:19|20)\d\d(?: год[а-я]*)?$/.test(v)))m='axis';
+   else if(/воронк/.test(text))m='funnel';
+   else if(/структур|распредел|состав|доли/.test(text)&&pct&&Math.abs(total-100)<.01)m='sectors';
+   else if(pct&&n>2)m=/рейтинг|канал/.test(text)?'bars':'radial';
+   else if(pct&&n===2)m='dumbbell';
+   else if(/вариант|ветв/.test(text))m='tree';
+   else if(/или |направлени/.test(text))m='fork';
+   else if(/поток|обработк/.test(text))m='stream';
+   else if(/город|стран|географ/.test(text))m='points';
+   else if(/экосистем/.test(text))m='orbit';
+   else if(/этап|шаг|сначала/.test(text))m='zigzag';
+   else if(/хронологи|вехи/.test(text))m='axis';
+   else if(/динамик|график|по месяц|по дням/.test(text)&&numeric)m=/график/.test(text)?'plot':'area';
+   else if(['igBars','igRows','tiles'].includes(graphic.id)||m==='tiles')m=numeric?'columns':'tree';
+   else if(graphic.id==='igSteps'||graphic.id==='igTimeline'||graphic.id==='igCheck')m=({igSteps:'tree',igTimeline:'axis',igCheck:'check'})[graphic.id];
+  }else if(pct&&/дол[яюи]|кажд|опрос/.test(text))m='matrix';
+  else if(pct&&/прогресс/.test(text))m='radial';
+  if(infographicsCatalog.has('viz'+m))graphic.id='viz'+m;
+ }
+ graphic.captions=new Map();
+ for(const raw of items){
+  if(/\d/.test(raw))continue;
+  const idx=recommendation?.items?.indexOf(raw)??-1;
+  const label=idx>=0?recommendation.graphicLabels?.[idx]:null;
+  if(typeof label==='string'&&/^[\p{L}][\p{L} –-]{1,28}$/u.test(label)&&!text.includes(label.toLowerCase()))graphic.captions.set(raw,label);
+ }
+ const safeTitle=String(recommendation?.graphicTitle||'').trim();
+ if(/^[\p{L}][\p{L} –-]{2,33}$/u.test(safeTitle)&&!text.includes(safeTitle.toLowerCase()))graphic.label=safeTitle;
+ return graphic;
+}
+function chartCopy(v){
+ const short=v.replace(/^сначала\s+/iu,'').trim().replace(/(\d) (человек|подписчик[а-я]*|просмотр[а-я]*|заказ[а-я]*|клик[а-я]*|пользовател[а-я]*|клиент[а-я]*)$/iu,'$1');
+ const copy={'заявка':'Входящий интерес','звонок':'Контакт','сделка':'Закрытие','идея':'Концепция','макет':'Прототип','запуск':'Старт','проверка':'Контроль','анализ':'Разбор','решение':'Выбор','тесты':'Тестирование','публикация':'Выход','поиск':'Поисковый канал','регистрация':'Создание аккаунта','оставляем заявку':'Заявка','создаём макет':'Дизайн','собираем данные':'Сбор данных'};
+ return copy[short.toLowerCase()]||short.replace(/(\d)(?: 000){2}(?! 000)/g,'$1 млн').replace(/(\d) 000(?! \d)/g,'$1 тыс.')
+ .replace(/(\d)\s*процент[а-я]*/giu,'$1%').replace(/\s*руб(?:лей|ля|ль)?(?!\p{L})/giu,' ₽')
+ .replace(/\s*доллар(?:а|ов)?(?!\p{L})/giu,' $').replace(/(\d+)\s*минут[а-я]*/giu,'$1 мин').replace(/(\d+)\s*час[а-я]*/giu,'$1 ч')
+ .replace(/(\d+)\s*(?:дней|день|дня)/giu,'$1 дн.');
+}
 function classicInfographicFor(line,recommendation){
  const source=line.replace(/[\[\]]/g,''),candidate=recommendation?.infographic,items=Array.isArray(recommendation?.items)?recommendation.items:[],inside=item=>typeof item==='string'&&item.trim()&&source.toLocaleLowerCase('ru-RU').includes(item.toLocaleLowerCase('ru-RU'));
  if(sceneCharts.includes(candidate)&&items.length&&items.length<=5&&items.every(inside)){
@@ -317,7 +386,7 @@ function timeInfographic(s){
  for(const segment of s.segments)for(const cue of segment.cues){
   for(const word of cue.text.split(/\s+/)){
    if(text)text+=' ';
-   words.push({pos:text.length,time:segment.a+cue.at});
+   words.push({pos:text.length,time:segment.a+cue.at,until:segment.a+cue.until});
    text+=normalize(word);
   }
  }
@@ -346,7 +415,7 @@ function timeInfographic(s){
    valueAt=numeric;labelAt=label<0?valueAt:timeAt(pos+label);
    at=Math.min(labelAt,valueAt);
   }
-  events.push({raw,pos,at,labelAt,valueAt});
+  events.push({raw,pos,at,labelAt,valueAt,until:words.findLast(w=>w.pos<=pos+item.length-1)?.until??at});
  }
  events.sort((a,b)=>a.pos-b.pos);
  graphic.items=events.map(e=>e.raw);graphic.events=events;
@@ -395,7 +464,7 @@ function direct(){
   const audienceIndex=parts.findIndex((part,j)=>/[?？]/.test(part)||/(?:^|[^\p{L}])(?:напишите|расскажите|поделитесь|комментируйте|пишите|ответьте)(?=$|[^\p{L}])/iu.test(part)||(j===0&&/^(?:вы|вам|вас|ты|тебе|тебя|готовы|готов|готова)(?=$|[^\p{L}])/iu.test(part.replace(/[\[\]]/g,''))));
   const recommendation=directedScript===$('script').value?directedPlan[i]:null,hasSemantic=!!recommendation,hook=i===0&&(/[!！]/.test(plain)||/^(?:внимание|срочно|знаете ли|вы знали|представьте|секрет|главная ошибка)(?=$|[^\p{L}])/iu.test(plain));
   const auto=autoScenes[i]??={};
-  const infographic=infographicFor(line,recommendation,i);
+  const infographic=designGraphic(line,recommendation,i);
   const old=auto.styles||[];auto.styles=parts.map((part,j)=>{
    if(j===0&&chosen&&(chosen!=='run'||tokens(part).length>=5)){if(chosen!=='subWord'){reserved[chosen]--;counts[chosen]=(counts[chosen]||0)+1;last=chosen}return chosen}
    // Если список уже раскрывает графика, не замедляем чтение второй анимацией перечисления.
@@ -431,7 +500,11 @@ function direct(){
    s.d+=segment.d;return segment;
   });
   timeInfographic(s);
-  if(s.infographic)s.d=Math.max(s.d,s.infographic.events.at(-1).at+.85);
+  if(s.infographic){
+   const last=s.infographic.events.at(-1);
+   s.d=Math.max(s.d,last.at+1.12);
+   if(infographicsCatalog.has(s.infographic.id)&&!s.infographic.captions?.has(last.raw)&&chartCopy(last.raw)===last.raw&&/\d/.test(last.raw))s.d=Math.max(s.d,last.until+.58);
+  }
   timeIcons(s,sceneIndex);timeMaterials(s);planMaterialTrack(s);t+=s.d;
  });
  dur=scenes.length?t:requested;
@@ -450,7 +523,7 @@ async function analyzeScript(){
  const ids=animationGroups['Субтитры'],descriptions={subWord:'Обычное слово за словом — основной выбор',run:'Бегущая строка только для сильного хука',subBall:'Кружок для вопроса зрителю',subBallUp:'Кружок вверх для вопроса или обращения к зрителю',subBallDown:'Кружок вниз для вопроса или обращения к зрителю',subArcRight:'Нить для перечисления',subArcLeft:'Нить для перечисления',subArcDown:'Нить вниз для последовательных этапов',subArcCircle:'Круговая нить для связанных пунктов'};
  const catalog={subtitles:ids.map(id=>({id,name:descriptions[id]||animationNames[id]})),infographics:sceneCharts.slice(0,6).map(id=>({id,name:animationNames[id]})),backgrounds:[{id:'bg0',name:'Фон'}],transitions:transitionIds.map(id=>({id,name:TRANSITIONS[id].name}))},fragments=lines.map(captionParts);
  const response=await fetch(url+'/direct',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({scenes:lines,fragments,catalog})});const data=await response.json();if(!response.ok)throw Error(data.error||'HTTP '+response.status);if(script!==$('script').value)throw Error('Сценарий изменился во время анализа.');
- if(!Array.isArray(data.scenes))throw Error('Воркер не вернул план.');const plan=[];data.scenes.forEach(x=>{if(Number.isInteger(x.index)&&x.index>=0&&x.index<lines.length&&ids.includes(x.visual)&&Number.isInteger(x.fragment)&&x.fragment>=0&&x.fragment<fragments[x.index].length&&Number.isFinite(x.confidence)){plan[x.index]={transition:x.confidence>=.8&&transitionIds.includes(x.transition)?x.transition:null,visual:x.confidence>=.8?x.visual:'subWord',fragment:x.fragment,infographic:x.confidence>=.8&&typeof x.infographic==='string'?x.infographic:'',items:x.confidence>=.8&&Array.isArray(x.items)?x.items:[],accent:x.confidence>=.8&&typeof x.accent==='string'&&!/\s/.test(x.accent.trim())?x.accent.trim():''}}});
+ if(!Array.isArray(data.scenes))throw Error('Воркер не вернул план.');const plan=[];data.scenes.forEach(x=>{if(Number.isInteger(x.index)&&x.index>=0&&x.index<lines.length&&ids.includes(x.visual)&&Number.isInteger(x.fragment)&&x.fragment>=0&&x.fragment<fragments[x.index].length&&Number.isFinite(x.confidence)){plan[x.index]={graphicLabels:x.confidence>=.8&&Array.isArray(x.graphicLabels)?x.graphicLabels:[],graphicTitle:x.confidence>=.8?x.graphicTitle:'',transition:x.confidence>=.8&&transitionIds.includes(x.transition)?x.transition:null,visual:x.confidence>=.8?x.visual:'subWord',fragment:x.fragment,infographic:x.confidence>=.8&&typeof x.infographic==='string'?x.infographic:'',items:x.confidence>=.8&&Array.isArray(x.items)?x.items:[],accent:x.confidence>=.8&&typeof x.accent==='string'&&!/\s/.test(x.accent.trim())?x.accent.trim():''}}});
  if(!plan.some(Boolean))throw Error('Воркер не поддерживает анализ фрагментов: обновите worker.js в Cloudflare.');directedPlan=plan;directedScript=script;autoScenes=[];direct();return plan.filter(Boolean).length;
 }
 
@@ -2512,32 +2585,7 @@ for(const def of infographicsCatalog.values())chart(def.id,def.name,(c,d,p,ink,u
  c.save();c.translate(360,640+30*(1-a));
  const panel=(w,h,f)=>{c.save();c.shadowColor='#06102135';c.shadowBlur=34;c.shadowOffsetY=16;box(0,0,w,h,44,f);c.restore()};
  const value=(i,x,y,w,h,size,color)=>block(c,d[i].source,x,y,w,h,size,color);
- const percent=/%|процент/iu.test(d[0].source)&&d[0].v!=null?Math.min(1,d[0].v/100):null;
- if(is('network hub cycle')&&n>1){
-  panel(600,524,dark);txt(c,title,0,-209,32,paper,510);
-  const pts=d.map((_,i)=>{const t=2*pi*i/n-(n===2?0:pi/2);return [182*Math.cos(t),26+153*Math.sin(t)]});
-  pts.forEach(([x,y],i)=>{
-   if(m==='cycle')circle(0,26,153,6,mint,p(i)/n,2*pi*i/n-(n===2?0:pi/2));
-   else path(0,26,x,y,6,'#516077',p(i));
-  });
-  dot(c,0,26,64,mint);icon(0,26,76);
-  pts.forEach(([x,y],i)=>reveal(i,q=>{
-   box(x,y,190,88,24,paper);value(i,x,y,170,72,37,dark);
-  }));c.restore();return;
- }
- if(is('tiles vs before range')&&n>1){
-  const grid=n>=3,cols=grid?2:1,rows=Math.ceil(n/cols),w=548/cols,h=grid?134:164;
-  panel(596,rows*h+128,dark);txt(c,title,0,-rows*h/2-6,32,mint,520);
-  d.forEach((v,i)=>reveal(i,q=>{
-   const x=(i%cols-(cols-1)/2)*w,y=48+(Math.floor(i/cols)-(rows-1)/2)*h;
-   box(x,y,w-12,h-14,28,i%2?mint:paper);
-   const prefix=m==='range'?['ОТ','ДО']:m==='before'?['ДО','ПОСЛЕ']:[];
-   if(prefix[i])txt(c,prefix[i],x,y-48,23,dark);
-   value(i,x,y+(prefix[i]?16:0),w-40,h-(prefix[i]?56:30),grid?54:78,dark);
-  }));
-  if(m==='vs'&&n===2){dot(c,0,48,35,blue);txt(c,'VS',0,48,29,paper)}
-  c.restore();return;
- }
+ const percent=/%|процент/iu.test(d[0].source)&&d[0].v!=null&&d[0].v<=100?d[0].v/100:null;
  if(m==='month'&&n===1){
   const v=d[0].source,nums=v.match(/\d+/g)?.map(Number)||[],name=monthsViz.findIndex(root=>new RegExp('^\\d*\\s*'+root,'iu').test(v));
   const [day,month,year]=name>=0?[nums.length>1?nums[0]:0,name,nums.at(-1)]:nums[0]>999?[nums[2],nums[1]-1,nums[0]]:[nums[0],nums[1]-1,nums[2]];
@@ -2553,22 +2601,7 @@ for(const def of infographicsCatalog.values())chart(def.id,def.name,(c,d,p,ink,u
    c.restore();return;
   }
  }
- if(is('steps check route funnel agenda years')&&n>1){
-  const step=Math.min(118,460/n),h=step*n+118;
-  panel(600,h,dark);txt(c,title,0,-h/2+57,32,paper,510);
-  d.forEach((v,i)=>reveal(i,q=>{
-   const y=96-h/2+step*(i+.5),x=is('route')?28*Math.sin(i*2):0;
-   if(is('funnel')){
-    const w=540-i*48;box(0,y,w*q,step-10,20,i%2?paper:mint);value(i,0,y,w-36,step-20,44,dark);
-   }else{
-    if(i)path(-222,y-step,-222,y,5,mint,q);
-    dot(c,-222,y,28,mint);if(is('check')){path(-234,y,-225,y+10,5,dark,q);path(-225,y+10,-210,y-10,5,dark,q)}
-    else if(is('agenda years'))icon(-222,y,34);else txt(c,i+1,-222,y,28,dark);
-    box(x+44,y,412,step-12,16,i===n-1?mint:paper);value(i,x+44,y,386,step-24,48,dark);
-   }
-  }));c.restore();return;
- }
- if(is('board year')&&n===1&&d[0].source.length<=8){
+ if(is('board year')&&n===1&&d[0].source.length<=8&&/\d/.test(d[0].source)){
   const chars=Array.from(d[0].source),w=566/chars.length;
   panel(610,324,dark);txt(c,title,0,-106,30,mint);
   chars.forEach((v,i)=>{
@@ -2576,111 +2609,254 @@ for(const def of infographicsCatalog.values())chart(def.id,def.name,(c,d,p,ink,u
    box(x,28,w-6,186,16,'#273145');txt(c,v,x,28+(1-q)*36,148,paper,w-15);path(x-w/2+4,28,x+w/2-4,28,3,dark);
   });c.restore();return;
  }
- const night=is('code neural server safe btc eth market token wallet load speed up down trend profit years hours countdown rank record');
- const fg=night?paper:dark,bg=night?dark:paper,highlight=night?mint:blue,muted=night?'#354159':soft;
- panel(596,552,bg);
- if(is('day month week quarter launch release deadline period repeat days')){
-  rr(c,-298,-276,596,105,[44,44,0,0],mint);
-  for(let x of [-225,225])box(x,-268,20,64,10,dark);
- }
- txt(c,title,0,-219,32,fg,422);
- c.save();c.translate(0,-46);c.scale(.88+.12*a,.88+.12*a);
- if(is('up down trend profit market')){
-  const sign=is('down')?-1:1;
-  for(let j=0;j<4;j++)path(-226,90-60*j,226,90-60*j,2,muted);
-  if(n>1&&d.every(v=>v.v!==null)){
-   const top=Math.max(...d.map(v=>v.v),1);
-   d.forEach((v,i)=>reveal(i,q=>{const x=-214+428*i/(n-1),y=80-172*v.v/top;if(i)path(x-428/(n-1),80-172*d[i-1].v/top,x,y,8,mint,q);dot(c,x,y,14,paper)}));
-  }else if(is('trend market'))icon(0,0,188,mint);
-  else{
-   const pts=[[-198,90],[-58,-32],[22,23],[191,-104]];
-   c.scale(1,sign);
-   pts.slice(1).forEach(([x,y],i)=>path(...pts[i],x,y,18,sign<0?hot:mint,sm(a*3-i)));
-   for(const [x,y] of [[109,-104],[191,-24]])path(191,-104,x,y,18,sign<0?hot:mint,sm(a*4-3));
-  }
- }else if(is('ring pie goal aim click reach speed load cost')){
-  if(m==='load'){
-   icon(0,-46,118,mint);box(0,58,450,42,21,muted);
-   const w=percent===null?96:432*percent*a;
-   box(percent===null?154*wave:-216+w/2,58,w,26,13,mint);
+ const fg=s.dark?paper:dark,accent=s.dark?mint:blue,dim=s.dark?'#ffffff4d':'#10182b40';
+ const colors=[accent,hot,s.dark?'#84caff':'#254cc0',s.dark?'#ffe09a':'#aa6900',s.dark?'#dca9ff':'#7324a4'];
+ const tau=pi*2,polar=(r,t)=>[r*Math.cos(t),r*Math.sin(t)];
+ const labels=d.map(v=>s.infographic?.captions?.get(v.source)||chartCopy(v.source)),numbers=d.map(v=>{
+  const match=v.source.match(/[+−-]?\d+(?: \d{3})*(?:[.,]\d+)?/);
+  return match?Number(match[0].replaceAll(' ','').replace(',','.').replace('−','-')):NaN;
+ });
+ const numeric=numbers.every(Number.isFinite),min=Math.min(0,...numbers),max=Math.max(0,...numbers),span=max-min||1;
+ const sum=numbers.reduce((a,b)=>a+b,0);
+ const share=percent!==null&&numbers[0]>=0&&numbers[0]<=100;
+ const point=(x,y,r,f)=>dot(c,x,y,Math.max(0,r),f);
+ // Сначала открывается геометрия, затем подпись, когда такое же слово уходит из субтитров.
+ const current=s.infographic?u+s.infographic.start:0;
+ const clean=t=>String(t).toLowerCase().replace(/[^\p{L}\d%₽$€]/gu,'');
+ const words=(t,x,y,w=540,h=70,size=46,f=fg)=>{
+  const idx=labels.findLastIndex((label,i)=>label===t&&(!s.infographic||s.infographic.events[i].at<=current));
+  if(idx>=0&&s.infographic&&clean(t)===clean(d[idx].source)){
+   const event=s.infographic.events[idx],end=event.until;
+   const wait=Math.min(end,s.d-.55);
+   c.save();c.globalAlpha*=sm((current-wait)/.14);
+   block(c,t,x,y,w,h,size,f);c.restore();
+  }else block(c,t,x,y,w,h,size,f);
+ };
+ const stroke=(pts,q,w,color,fill=false)=>{
+  if(q<=0)return;
+  c.save();c.lineJoin=c.lineCap='round';c.lineWidth=w;c.strokeStyle=color;
+  c.beginPath();c.moveTo(...pts[0]);for(const pt of pts.slice(1))c.lineTo(...pt);
+  if(fill){c.closePath();c.fillStyle=color;c.fill()}
+  else{const len=pts.slice(1).reduce((r,b,i)=>r+Math.hypot(b[0]-pts[i][0],b[1]-pts[i][1]),0);c.setLineDash([q*len,len+1]);c.stroke()}
+  c.restore();
+ };
+ const palette=def.group;
+ const topic=({area:'Изменение показателя',plot:'Динамика значений',columns:'Сопоставление величин',bars:'Распределение значений',matrix:'Доля от целого',sectors:'Распределение долей',radial:'Уровни показателей',dumbbell:'Сопоставление долей',tree:'Возможные пути',fork:'Выбор направления',orbit:'Взаимосвязи',stream:'Передача данных',zigzag:'Порядок действий',points:'География',axis:'Хронология',loop:'Последовательность',vs:'Сопоставление',tiles:'Основные показатели',board:'Значение',year:'Год события',route:'Этапы пути',cycle:'Этапы процесса',agenda:'План на день',hours:'Временное окно',days:'Срок',month:'Период',before:'Изменение значения',week:'Дни недели',quarter:'Период года',years:'Хронология',trend:'Изменение показателя',factor:'Масштаб изменения',receipt:'Оборот бизнеса',audience:'Размер аудитории',views:'Счётчик показов',ring:'Целевое действие',up:'Положительная динамика',down:'Отрицательная динамика',neural:'Связи модели',funnel:'Путь клиента',chat:'Обратная связь',like:'Отклик аудитории',budget:'Финансовый план',income:'Поступления',expenses:'Списания',steps:'Порядок действий',range:'Границы интервала',speed:'Пропускная способность',btc:'BTC',eth:'ETH',code:'Программная среда',check:'Контрольный список',load:'Ход операции',sale:'Выгода покупателя',duration:'Затраты времени',server:'Инфраструктура',launch:'Точка отсчёта'})[m];
+ const original=s.line.replace(/[\[\]]/g,'').toLowerCase();
+ const heading=(s.infographic?.label===palette&&topic?topic:s.infographic?.label||topic||def.name);
+ const headline=(original.includes(heading.toLowerCase())&&!s.preview?(topic&&topic!==heading?topic:palette):heading).toUpperCase();
+ const main=labels[0];
+ const hasData=numeric||n>1;
+ const primary=(y=185,size=96)=>{if(hasData)words(main,0,y,578,122,size)};
+ // Мягкая виньетка сохраняет контраст на движущихся сетках, не закрывая фон.
+ const shade=c.createRadialGradient(0,0,45,0,0,384);
+ shade.addColorStop(0,s.dark?'#050d2180':'#ffffffae');shade.addColorStop(1,'#00000000');
+ c.fillStyle=shade;c.fillRect(-350,-345,700,690);
+ c.shadowColor=s.dark?'#000b':'#fffd';c.shadowBlur=6;
+ words(headline,0,-253,572,70,37);
+ const graph=is('area plot columns bars trend market tiles radial dumbbell sectors')&&numeric&&n>1;
+ if(graph){
+  const fractions=numbers.map(x=>(x-min)/span);
+  const pts=fractions.map((f,i)=>[-209+418*i/(n-1),151-f*266]);
+  if(is('sectors')&&sum>0&&min>=0&&(!d.some(v=>/%|процент/.test(v.source))||Math.abs(sum-100)<.01)||is('radial')&&numbers.every(x=>x>=0&&x<=100)&&d.every(v=>/%|процент/.test(v.source))){
+   let start=-pi/2;
+   d.forEach((v,i)=>reveal(i,q=>{
+    const radial=m==='radial',r=127-(radial?i*22:0),angle=radial?numbers[i]/100:numbers[i]/sum;
+    if(radial)circle(-143,12,r,13,dim);
+    if(angle)circle(-143,12,r,radial?13:60,colors[i],angle*q,start);
+    if(!radial)start+=angle*tau;
+    const y=15+(i-(n-1)/2)*84;point(42,y,9,colors[i]);words(labels[i],179,y,237,76,41);
+   }));
+  }else if(is('bars dumbbell')){
+   const h=418/n;
+   d.forEach((v,i)=>reveal(i,q=>{
+    const y=-177+h*(i+.5),end=-260+520*fractions[i];
+    words(labels[i],0,y-33,518,Math.min(h*.6,74),44);
+    path(-260,y+14,260,y+14,5,dim);
+    path(-260-520*min/span,y+14,end,y+14,m==='bars'?22:7,colors[i],q);
+    if(m==='dumbbell'){point(-260,y+14,13,fg);point(end,y+14,21*q,colors[i])}
+   }));
   }else{
-   const sweep=m==='speed'?.72:1,start=m==='speed'?pi*.78:-pi/2;
-   circle(0,0,105,24,muted,sweep,start);
-   circle(0,0,105,m==='pie'?44:24,highlight,(percent??.28)*a*sweep,start+(percent===null?phase:0));
-   if(is('aim reach click goal'))circle(0,0,73,4,highlight);
-   icon(0,0,91,fg);
+   const zero=151+min/span*266;
+   for(let j=0;j<=4;j++)path(-270,151-j*66.5,270,151-j*66.5,2,dim,a);
+   path(-270,zero,270,zero,3,fg,a);
+   const area=is('area trend market');
+   const grad=c.createLinearGradient(0,-142,0,168);grad.addColorStop(0,accent);grad.addColorStop(1,'#00000000');
+   pts.forEach(([x,y],i)=>{
+    const q=p(i);if(!q)return;
+    const [X,Y]=pts[Math.max(0,i-1)],xx=X+(x-X)*q,yy=Y+(y-Y)*q;
+    if(is('columns tiles')){const h=(zero-y)*q;box(x,zero-h/2,284/n,Math.max(3,Math.abs(h)),12,colors[i])}
+    else if(i){
+     if(area){c.save();c.globalAlpha*=.48;stroke([[X,zero],[X,Y],[xx,yy],[xx,zero]],1,0,grad,true);c.restore()}
+     path(X,Y,x,y,9,accent,q);
+    }
+    reveal(i,()=>{point(x,y,12,fg);words(labels[i],x,y+(y>zero?48:-45),Math.min(160,414/(n-1)),73,36)});
+   });
   }
- }else if(is('neural network hub share transfer cycle')){
-  const count=m==='transfer'?2:m==='neural'?8:5;
+ }else if(n>1&&is('tree fork network hub points')){
+  const h=428/n;
+  point(-224,20,45,accent);icon(-224,20,52,dark);
+  d.forEach((v,i)=>{
+   const y=20+(i-(n-1)/2)*h,q=p(i),x=m==='points'?-20+37*Math.sin(i*3):0;
+   if(!q)return;
+   const pts=Array.from({length:31},(_,j)=>{const t=j/30;return [-178+(x+178)*t,20+(y-20)*sm(t)]});
+   stroke(m==='tree'?[[-178,20],[-106,20],[-106,y],[x,y]]:pts,q,6,colors[i]);
+   point(...pts[Math.floor(q*30)],8,colors[i]);
+   reveal(i,()=>{point(x,y,14,colors[i]);words(labels[i],159,y,245,h-8,43)});
+  });
+ }else if(n>1&&is('loop orbit cycle')){
+  const pos=i=>polar(165,i*tau/n-pi/2);
+  point(0,0,56,accent);icon(0,0,65,dark);
+  d.forEach((v,i)=>{
+   const [x,y]=pos(i),q=p(i);
+   if(m==='orbit')path(0,0,x,y,4,dim,q);
+   circle(0,0,165,7,colors[i],q/n,i*tau/n-pi/2);
+   reveal(i,()=>{box(x,y,208,84,42,i%2?paper:mint);words(labels[i],x,y,184,76,35,dark)});
+  });point(...polar(165,phase*.65),10,fg);
+ }else if(is('funnel')){
+  const count=n>1?n:4,h=412/count;
   for(let i=0;i<count;i++){
-   const t=i*2*pi/count+.09*wave,x=198*Math.cos(t),y=100*Math.sin(t);
-   path(0,0,x,y,5,muted,a);dot(c,x,y,18+wave*3,highlight);
-   const q=(u*.65+i*.23)%1;dot(c,x*q,y*q,8,highlight);
+   const q=n>1?p(i):eo((u-.09*i)/.42),y=-191+i*h,w=284-i*166/count,b=w-155/count;
+   if(q<=0)continue;
+   stroke([[-w*q,y],[w*q,y],[b*q,y+h-10],[-b*q,y+h-10]],1,0,i%2?paper:mint,true);
+   if(n>1&&q>.68)reveal(i,()=>{c.globalAlpha*=sm((q-.68)/.32);words(labels[i],0,y+h/2-5,2*b*q-18,h-20,44,dark)});
   }
-  dot(c,0,0,69,mint);icon(0,0,84);
- }else if(is('server code safe')){
-  if(m==='server')for(let i=0;i<3;i++){
-   const y=78*(i-1);box(0,y,390,64,14,muted);dot(c,-154,y,10,mint);
-   for(let j=0;j<6;j++)box(68+17*j,y,7,30,4,Math.sin(phase+i+j)>0?mint:paper);
+  if(n===1)primary(246,55);
+ }else if(n>1){
+  const h=438/n,zig=is('zigzag route steps'),mid=is('years axis period hours range'),stream=m==='stream';
+  const coord=i=>[mid?0:zig?(i%2?212:-212):-230,20+(i-(n-1)/2)*h];
+  d.forEach((v,i)=>{
+   const [x,y]=coord(i),q=p(i);
+   if(i){const [X,Y]=coord(i-1);stroke(zig?[[X,Y],[X,Y+h/2],[x,Y+h/2],[x,y]]:[[X,Y],[x,y]],q,6,accent)}
+   if(stream&&i)point(x,y-h+h*(u%1),8*q,fg);
+   reveal(i,()=>{point(x,y,23,colors[i]);txt(c,m==='check'?'✓':i+1,x,y,26,dark);
+    words(labels[i],mid?(i%2?156:-156):zig?0:46,y,mid?244:zig?356:460,h-15,51);
+   });
+  });
+ }else if(is('rank record')){
+  for(let j=0;j<3;j++){
+   const h=[139,246,92][j]*eo((u-.065*j)/.39);
+   box((j-1)*164,119-h/2,150,h,14,j===1?accent:dim);
+  }
+  icon(0,-171,87,fg,'trophy');primary(201,74);
+ }else if(is('feed views chat ads')){
+  // Сигнал распространяется из центра к краям.
+  const count=m==='chat'?3:1;
+  for(let j=0;j<count;j++){
+   const x=(j-(count-1)/2)*169,y=-12+Math.sin(phase+j)*12;
+   for(let i=0;i<4;i++){
+    const t=(u*.52+i/4)%1;c.save();c.globalAlpha*=1-t;
+    circle(x,y,30+t*(count>1?105:158),8*(1-t),colors[j]);c.restore();
+   }
+   point(x,y,36,accent);icon(x,y,42,dark);
+  }
+  primary(209,77);
+ }else if(is('like reach share')){
+  const count=m==='like'?50:16;
+  for(let j=0;j<count;j++){
+   const t=j*tau/count+.18*u,q=eo((u-.004*j)/.45);
+   const r=(m==='like'?1:132+32*Math.sin(j*3+phase))*q;
+   const [x,y]=m==='like'?[12*16*Math.sin(t)**3*r,-12*(13*Math.cos(t)-5*Math.cos(2*t)-2*Math.cos(3*t)-Math.cos(4*t))*r]:polar(r,t);
+   if(m!=='like')path(0,-31,x,y-31,3,dim,q);
+   point(x,y-31,(8+4*Math.sin(j*.6+phase))*q,accent);
+  }
+  if(m!=='like')point(0,-31,30,fg);primary(224,74);
+ }else if(is('income expenses budget deal transfer')){
+  const dir=is('expenses transfer')?1:-1;
+  for(let i=0;i<5;i++){
+   const y=(i-2)*63-14,rx=dir*212,dy=y+14;
+   const pts=Array.from({length:41},(_,j)=>{const t=j/40;return [rx*(t*2-1),-14+dy*sm(t)]});
+   stroke(pts,a,6,dim);const pos=pts[Math.floor(40*((u*.68+i/5)%1))];point(...pos,10,colors[i]);
+   point(rx,y,15*a,colors[i]);
+  }
+  point(-dir*212,-14,49,accent);icon(-dir*212,-14,61);
+  primary(195,84);
+ }else if(is('release launch deadline days')){
+  const x=m==='launch'?-200:m==='deadline'?200:0;
+  path(-266,20,266,20,6,dim);
+  for(let i=-5;i<=5;i++)path(i*50,15,i*50,36,4,fg,eo((u-(i+5)*.021)/.32));
+  path(x,20,x,-114,7,accent,a);point(x,20,17,accent);
+  circle(x,20,26+7*wave,3,accent);icon(x,-153,85,fg);primary(154,88);
+ }else if(is('factor before vs')&&n===1){
+  for(let i=0;i<3;i++){
+   const x=(i-1)*130+12*wave;
+   stroke([[x-46,-121],[x+42,-20],[x-46,81]],eo((u-i*.08)/.37),25,colors[i]);
+  }
+  primary(190,86);
+ }else if(is('up down profit')){
+  const down=m==='down',f=down?hot:accent;
+  c.save();c.translate(0,-35);c.scale(1,down?-1:1);
+  const pts=[[-254,134],[-80,-14],[5,46],[237,-144]];
+  stroke(pts,a,22,f);stroke([[116,-141],[237,-144],[217,-27]],sm(a*4-3),22,f);
+  for(let i=0;i<3;i++){const [x,y]=pts[i];point(x,y,14*sm(3*a-i),fg)}
+  c.restore();primary(208);
+ }else if(is('matrix audience reach views cart like chat feed')){
+  c.shadowBlur=0;const cols=m==='matrix'?10:15,rows=m==='matrix'?10:7,gap=m==='matrix'?36:37;
+  for(let i=0;i<cols*rows;i++){
+   const j=i%cols,k=Math.floor(i/cols),x=(j-(cols-1)/2)*gap,y=(k-(rows-1)/2)*gap-30;
+   const q=eo((u-.012*(j+k))/.32),active=share?i<Math.round(percent*cols*rows):true;
+   const r=(m==='matrix'?13:11+3*Math.sin(phase-j*.6-k*.72))*q;
+   point(x,y,r,active?accent:dim);
+   if(m==='audience')point(x,y-13,5*q,fg);
+  }
+  primary(209,85);
+ }else if(is('ring pie goal aim click speed load cost sale radial countdown duration days repeat hours')){
+  const clock=is('countdown duration repeat hours'),gauge=is('speed goal cost'),start=gauge?pi*.77:-pi/2,sweep=gauge?.96-.23:1;
+  const r=clock?142:173;
+  if(m==='load'){
+   for(let i=0;i<24;i++)box((i-11.5)*23,-37,15,142,7,(share?i/24<percent*a:Math.sin(phase-i*.37)>0)?accent:dim);
+   primary(136);
   }else{
-   box(0,0,404,226,24,muted);for(let i=0;i<3;i++)dot(c,-172+i*24,-84,7,[hot,paper,mint][i]);
-   icon(0,12,140,mint);if(m==='code')box(100,48,53,8,3,wave>0?mint:muted);
-  }
- }else if(is('btc eth token savings funds')){
-  for(let i=3;i>=0;i--){
-   const x=i*7-10;dot(c,x,0,110,i?blue:mint);circle(x,0,92,4,dark);
-  }
-  c.translate(-10,0);c.rotate(.09*wave);
-  if(m==='btc')txt(c,'₿',0,4,132,dark);
-  else if(m==='eth'){
-   for(const [y,b] of [[-75,14],[76,26]])for(const side of [-1,1]){
-    c.fillStyle=side<0?dark:blue;c.beginPath();c.moveTo(0,y);c.lineTo(48*side,b-24);c.lineTo(0,b);c.fill();
+   c.save();c.translate(0,numeric&&clock?-50:0);
+   for(let i=0;i<60;i++){
+    const t=start+sweep*tau*i/60;path(...polar(r+19,t),...polar(r+(i%5?32:44),t),i%5?3:6,fg,a);
    }
-  }else icon(0,0,110);
- }else if(is('duration countdown hours repeat days')){
-  circle(0,0,103,10,muted);circle(0,0,103,10,highlight,.32,phase);
-  for(let i=0;i<12;i++){const t=pi*i/6;dot(c,80*Math.cos(t),80*Math.sin(t),5,fg)}
-  path(0,0,-37,-21,9,fg);path(0,0,64*Math.sin(u),-64*Math.cos(u),7,highlight);dot(c,0,0,10,fg);
- }else if(is('month week quarter day deadline release launch period')){
-  const count=m==='quarter'?4:7;
-  if(is('month week quarter period')){
-   const rows=is('month period')?4:1,w=448/count;
-   for(let i=0;i<count*rows;i++){
-    const x=(i%count-(count-1)/2)*w,y=(Math.floor(i/count)-(rows-1)/2)*54;
-    box(x,y,w-9,rows===1?98:44,12,muted);
-    if(rows===1)txt(c,count===4?'Q'+(i+1):['ПН','ВТ','СР','ЧТ','ПТ','СБ','ВС'][i],x,y,24,dark);
-    else dot(c,x,y,8+4*Math.sin(i*.65-phase),highlight);
-   }
-  }else{box(0,0,212,210,40,soft);icon(0,4*wave,146)}
- }else if(is('receipt ticket sale sum')){
-  for(const x of [-298,298])dot(c,x,44,18,dark);
-  for(let i=-12;i<=12;i++)box(i*21,44,12,4,2,soft);
-  if(m==='receipt')for(let j=0;j<47;j++)box((j-23)*8,-44,2+j*13%5,116*a,1,dark);
-  else {c.rotate(.09*wave);icon(0,-44,152,highlight)}
- }else if(is('budget wallet expenses income')){
-  c.rotate(.05*wave-.08);box(0,0,338,204,28,mint);box(-109,-40,53,40,8,dark);icon(98,24,84);
-  for(let i=0;i<4;i++)dot(c,-126+i*24,57,7,dark);
- }else if(is('chat feed like views audience ads')){
-  for(let i=2;i>=0;i--){
-   c.save();c.rotate((i-1)*(.13+.04*wave));box((i-1)*98,0,168,202,32,[dark,mint,soft][i]);
-   icon((i-1)*98,0,98,i?dark:paper);c.restore();
+   circle(0,0,r,18,dim,sweep,start);
+   circle(0,0,r,m==='pie'?46:18,accent,sweep*(share?percent*a:.18),start+(share||gauge?0:phase));
+   if(clock){path(0,0,...polar(111,phase*.45),9,accent);path(0,0,-60,-38,12,fg);point(0,0,14,fg)}
+   else if(numeric)words(main,0,0,284,163,86);
+   else icon(0,0,136,fg);
+   c.restore();if(clock)primary(210,69);
   }
- }else if(is('vs before range factor')){
-  for(const x of [-150,150]){dot(c,x,0,72,muted);dot(c,x,0,36,highlight)}
-  path(-99,0,99,0,9,highlight,a);dot(c,90*wave,0,16,dark);
-  if(m==='factor')txt(c,'×',0,-70,66,dark);
- }else if(m==='funnel'){
-  for(let i=0;i<3;i++)box(0,78*(i-1),400-i*126+10*wave,62,20,[mint,blue,dark][i]);
+ }else if(is('neural network hub share transfer cycle orbit tree stream server code safe')){
+  c.shadowBlur=0;const layers=m==='neural'?[3,5,4,2]:m==='server'?[4,4,4]:[2,1,3];
+  const loc=(i,j)=>[-234+i*468/(layers.length-1),-20+(j-(layers[i]-1)/2)*74];
+  layers.forEach((count,i)=>{
+   for(let j=0;j<count;j++){
+    const [x,y]=loc(i,j),q=eo((u-.09*i)/.42);
+    if(i)for(let k=0;k<layers[i-1];k++){
+     const [X,Y]=loc(i-1,k),t=(u*.82+k*.33+i*.17)%1;
+     path(X,Y,x,y,3,dim,q);point(X+(x-X)*t,Y+(y-Y)*t,5*q,accent);
+    }
+    if(is('server code safe'))box(x,y,72*q,43,9,accent);
+    else point(x,y,(16+3*Math.sin(phase+i+j))*q,i%2?accent:fg);
+   }
+  });primary(208,76);
+ }else if(is('btc eth token savings funds wallet budget')){
+  const r=139;
+  c.save();c.translate(0,-47);c.scale(.8+.19*Math.cos(phase),1);
+  for(let i=5;i>=0;i--)point(i*6,0,r,i?blue:mint);
+  circle(0,0,115,5,dark);if(is('btc eth'))txt(c,m==='btc'?'₿':'Ξ',0,4,161,dark);else icon(0,0,142);
+  c.restore();primary(198,80);
  }else{
-  circle(0,0,110,5,muted);circle(0,0,110,8,highlight,.28,phase);icon(0,6*wave,146,highlight);
+  const time=is('day month week quarter launch release deadline period agenda year');
+  if(time){
+   const count=m==='week'?7:m==='quarter'?4:31;
+   for(let i=0;i<count;i++){
+    const x=(i%7-(count===4?1.5:3))*72,y=(count<=7?-40:-136)+Math.floor(i/7)*45;
+    box(x,y,56*eo((u-i*.009)/.3),32,8,Math.sin(i*.48-phase)>.2?accent:dim);
+   }
+   primary(177,79);
+  }else{
+   const bars=is('receipt ticket sum income expenses');
+   for(let i=0;i<48;i++){
+    const x=(i-23.5)*11,f=Math.sin(i*.42-phase);
+    box(x,-108,3+i*7%6,(bars?88+26*f:15+90*Math.abs(f))*a,3,i%4?accent:fg);
+   }
+   if(numeric)words(main,0,64,580,164,111);else icon(0,62,136,fg);
+   path(-262,185,262,185,4,dim,a);point(251*wave,185,10,accent);
+  }
  }
- c.restore();
- const cols=n===1?1:n===2?2:Math.ceil(n/2),w=546/cols;
- d.forEach((v,i)=>reveal(i,q=>{
-  const x=(i%cols-(cols-1)/2)*w,y=157+(n<=2?0:Math.floor(i/cols)*86-43),h=n<=2?154:76;
-  box(x,y,w-10,h,23,i%2?muted:mint);
-  value(i,x,y,w-32,h-14,n===1?88:52,i%2?fg:dark);
- }));
  c.restore();
 });
 /* стопка: у каждой карточки свой текст под её же углом */

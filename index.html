@@ -19,6 +19,9 @@ canvas{width:100%;max-height:82vh;object-fit:contain;border-radius:14px;backgrou
 #grid.transitions .card-copy{width:100%}
 #grid.transitions .card-title{display:flex;align-items:baseline;justify-content:space-between;gap:4px;flex-wrap:wrap}
 .card-duration{font-size:11px;font-weight:600;opacity:.72;font-variant-numeric:tabular-nums}
+#grid.icons .preview-card canvas{aspect-ratio:1/1}
+#grid.icons .preview-card .card-title{font-size:14px}
+#iconControls{margin-top:12px}
 </style></head><body><nav class="topnav"><button id="editorTab" aria-current="page">Редактор</button><button id="libraryTab">Библиотека анимаций</button></nav><main id="editor">
 <section>
 <h1>Режиссёр</h1>
@@ -42,7 +45,7 @@ canvas{width:100%;max-height:82vh;object-fit:contain;border-radius:14px;backgrou
 <p id="msg"></p>
 </section>
 </main>
-<main id="libraryPage" hidden><div class="lib"><section class="panel"><h1>Библиотека анимаций</h1><p class="library-help" id="libraryHelp">Нажмите на карточку, чтобы запустить предпросмотр. Одновременно воспроизводится только одна анимация.</p><div class="cats" id="cats"></div><div class="cats" id="groups"></div><div id="grid"></div><h2 id="choiceLabel">Применить к сцене</h2><select id="sceneChoice" aria-label="Строка сценария"></select><button class="main" id="apply">Применить выбранную анимацию</button><button id="reset">Сбросить этот тип настройки</button><p id="applyStatus" role="status"></p></section></div></main>
+<main id="libraryPage" hidden><div class="lib"><section class="panel"><h1>Библиотека анимаций</h1><p class="library-help" id="libraryHelp">Нажмите на карточку, чтобы запустить предпросмотр. Одновременно воспроизводится только одна анимация.</p><div class="cats" id="cats"></div><div class="cats" id="groups"></div><div id="grid"></div><h2 id="choiceLabel">Применить к сцене</h2><select id="sceneChoice" aria-label="Строка сценария"></select><div id="iconControls" hidden><label for="iconWord">Слово в реплике</label><select id="iconWord"></select><button id="iconOff">Без иконки для этого слова</button></div><button class="main" id="apply">Применить выбранную анимацию</button><button id="reset">Сбросить этот тип настройки</button><p id="applyStatus" role="status"></p></section></div></main>
 <script>
 const $=id=>document.getElementById(id),W=720,H=1280,g=$('cv').getContext('2d');
 const mk=()=>{const c=document.createElement('canvas');c.width=W;c.height=H;return c};
@@ -241,7 +244,7 @@ function direct(){
    const segment=makeSegment(id,s.parts[i],s.d,voice,i===s.styles.length-1);
    s.d+=segment.d;return segment;
   });
-  timeInfographic(s);t+=s.d;
+  timeInfographic(s);timeIcons(s,sceneIndex);t+=s.d;
  });
  dur=scenes.length?t:requested;
  scenes.slice(0,-1).forEach((s,i)=>{
@@ -249,7 +252,7 @@ function direct(){
   s.half=Math.min(length/2,s.d*.44,scenes[i+1].d*.44);
  });
  const note=voiced?'':`До озвучки · примерный темп речи · ${dur.toFixed(1)} с\n`;
- $('plan').textContent=scenes.length?note+scenes.map(s=>`${s.a.toFixed(1)} с · ${s.styles.map(id=>animationNames[id]||id).join(' → ')} · ${BG[s.background][0]}${s.transition?' → '+TRANSITIONS[s.transition].name:''}`).join('\n'):'Введите сценарий, чтобы собрать видео.';
+ $('plan').textContent=scenes.length?note+scenes.map(s=>`${s.a.toFixed(1)} с · ${s.styles.map(id=>animationNames[id]||id).join(' → ')} · ${BG[s.background][0]}${s.icons.length?' · Иконки — '+s.icons.map(e=>e.icon.name).join(', '):''}${s.transition?' → '+TRANSITIONS[s.transition].name:''}`).join('\n'):'Введите сценарий, чтобы собрать видео.';
  if(scenes.length)showPosition(+$('seek').value/1000*dur);else{g.fillStyle='#fff';g.fillRect(0,0,W,H)}
 }
 
@@ -488,6 +491,7 @@ function draw(t){
   blendBackgrounds(g,from.transition,progress,from.half*2);
  }
  paintForeground(g,s,u);
+ sceneIcon(g,s,u);
 }
 
 const C=col,fill=(c,v)=>{c.fillStyle=v;c.fillRect(0,0,W,H)},dot=(c,x,y,r,v)=>{c.fillStyle=v;c.beginPath();c.arc(x,y,r,0,7);c.fill()};
@@ -1037,13 +1041,263 @@ function blendBackgrounds(c,id,progress,seconds){
 }
 
 /* ваши режимы текста */
+/* Imported Lucide SVG artwork, lucide-static 0.468.0, https://lucide.dev
+ISC License
+
+Copyright (c) for portions of Lucide are held by Cole Bemis 2013-2022 as part of Feather (MIT). All other copyright (c) for Lucide are held by Lucide Contributors 2022.
+
+Permission to use, copy, modify, and/or distribute this software for any
+purpose with or without fee is hereby granted, provided that the above
+copyright notice and this permission notice appear in all copies.
+
+THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES
+WITH REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF
+MERCHANTABILITY AND FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR
+ANY SPECIAL, DIRECT, INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES
+WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS, WHETHER IN AN
+ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF
+OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
+
+ISC License
+
+Copyright (c) 2026 Lucide Icons and Contributors
+
+Permission to use, copy, modify, and/or distribute this software for any
+purpose with or without fee is hereby granted, provided that the above
+copyright notice and this permission notice appear in all copies.
+
+THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES
+WITH REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF
+MERCHANTABILITY AND FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR
+ANY SPECIAL, DIRECT, INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES
+WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS, WHETHER IN AN
+ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF
+OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
+
+---
+
+The following Lucide icons are derived from the Feather project:
+
+airplay, alert-circle, alert-octagon, alert-triangle, aperture, arrow-down-circle, arrow-down-left, arrow-down-right, arrow-down, arrow-left-circle, arrow-left, arrow-right-circle, arrow-right, arrow-up-circle, arrow-up-left, arrow-up-right, arrow-up, at-sign, calendar, cast, check, chevron-down, chevron-left, chevron-right, chevron-up, chevrons-down, chevrons-left, chevrons-right, chevrons-up, circle, clipboard, clock, code, columns, command, compass, corner-down-left, corner-down-right, corner-left-down, corner-left-up, corner-right-down, corner-right-up, corner-up-left, corner-up-right, crosshair, database, divide-circle, divide-square, dollar-sign, download, external-link, feather, frown, hash, headphones, help-circle, info, italic, key, layout, life-buoy, link-2, link, loader, lock, log-in, log-out, maximize, meh, minimize, minimize-2, minus-circle, minus-square, minus, monitor, moon, more-horizontal, more-vertical, move, music, navigation-2, navigation, octagon, pause-circle, percent, plus-circle, plus-square, plus, power, radio, rss, search, server, share, shopping-bag, sidebar, smartphone, smile, square, table-2, tablet, target, terminal, trash-2, trash, triangle, tv, type, upload, x-circle, x-octagon, x-square, x, zoom-in, zoom-out
+
+The MIT License (MIT) (for the icons listed above)
+
+Copyright (c) 2013-present Cole Bemis
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+*/
+const iconLibrary=[
+ ["banknote","Деньги","Деньги и бизнес","деньг|денег$|денежн|наличн|рубл|доллар|финанс|доход|зарплат|выручк|бюджет",["M4 6h16q2 0 2 2v8q0 2 -2 2h-16q-2 0 -2 -2v-8q0 -2 2 -2Z","M10 12a2 2 0 1 0 4 0a2 2 0 1 0 -4 0","M6 12h.01M18 12h.01"]],
+ ["wallet","Кошелёк","Деньги и бизнес","кошелек$|кошель|сбережени|накоплени|экономи(?:я|ю|ть|м|л|т|шь)$|сэконом",["M19 7V4a1 1 0 0 0-1-1H5a2 2 0 0 0 0 4h15a1 1 0 0 1 1 1v4h-3a2 2 0 0 0 0 4h3a1 1 0 0 0 1-1v-2a1 1 0 0 0-1-1","M3 5v14a2 2 0 0 0 2 2h15a1 1 0 0 0 1-1v-4"]],
+ ["credit-card","Оплата","Деньги и бизнес","оплат|платеж|транзакц|безналич|рассрочк|кредитк",["M4 5h16q2 0 2 2v10q0 2 -2 2h-16q-2 0 -2 -2v-10q0 -2 2 -2Z","M2 10L22 10"]],
+ ["shopping-cart","Покупка","Деньги и бизнес","покуп|купить$|купил|купим$|купят$|продаж|корзин|шопинг|заказ",["M7 21a1 1 0 1 0 2 0a1 1 0 1 0 -2 0","M18 21a1 1 0 1 0 2 0a1 1 0 1 0 -2 0","M2.05 2.05h2l2.66 12.42a2 2 0 0 0 2 1.58h9.78a2 2 0 0 0 1.95-1.57l1.65-7.43H5.12"]],
+ ["badge-percent","Скидка","Деньги и бизнес","скидк|распродаж|кешбэк|кэшбэк|промокод",["M3.85 8.62a4 4 0 0 1 4.78-4.77 4 4 0 0 1 6.74 0 4 4 0 0 1 4.78 4.78 4 4 0 0 1 0 6.74 4 4 0 0 1-4.77 4.78 4 4 0 0 1-6.75 0 4 4 0 0 1-4.78-4.77 4 4 0 0 1 0-6.76Z","m15 9-6 6","M9 9h.01","M15 15h.01"]],
+ ["trending-up","Рост","Деньги и бизнес","рост(?:а|ом|у)?$|вырос|растет$|растут$|прибыл[ьи]|увеличил|инвестиц",["M22 7 13.5 15.5 8.5 10.5 2 17","M16 7 22 7 22 13"]],
+ ["briefcase-business","Бизнес","Деньги и бизнес","бизнес|предпринимат|компани|ваканси|карьер",["M12 12h.01","M16 6V4a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v2","M22 13a18.15 18.15 0 0 1-20 0","M4 6h16q2 0 2 2v10q0 2 -2 2h-16q-2 0 -2 -2v-10q0 -2 2 -2Z"]],
+ ["smartphone","Смартфон","Технологии","смартфон|телефон|айфон|iphone|андроид|android|мобильн",["M7 2h10q2 0 2 2v16q0 2 -2 2h-10q-2 0 -2 -2v-16q0 -2 2 -2Z","M12 18h.01"]],
+ ["laptop","Компьютер","Технологии","ноутбук|компьютер|макбук|macbook|планшет",["M20 16V7a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v9m16 0H4m16 0 1.28 2.55a1 1 0 0 1-.9 1.45H3.62a1 1 0 0 1-.9-1.45L4 16"]],
+ ["brain-circuit","Нейросеть","Технологии","нейросет|нейронн|нейронк|чатгпт|chatgpt|gemini|ии$|ai$|алгоритм",["M12 5a3 3 0 1 0-5.997.125 4 4 0 0 0-2.526 5.77 4 4 0 0 0 .556 6.588A4 4 0 1 0 12 18Z","M9 13a4.5 4.5 0 0 0 3-4","M6.003 5.125A3 3 0 0 0 6.401 6.5","M3.477 10.896a4 4 0 0 1 .585-.396","M6 18a4 4 0 0 1-1.967-.516","M12 13h4","M12 18h6a2 2 0 0 1 2 2v1","M12 8h8","M16 8V5a2 2 0 0 1 2-2","M15.5 13a0.5 0.5 0 1 0 1 0a0.5 0.5 0 1 0 -1 0","M17.5 3a0.5 0.5 0 1 0 1 0a0.5 0.5 0 1 0 -1 0","M19.5 21a0.5 0.5 0 1 0 1 0a0.5 0.5 0 1 0 -1 0","M19.5 8a0.5 0.5 0 1 0 1 0a0.5 0.5 0 1 0 -1 0"]],
+ ["wifi","Интернет","Технологии","интернет|вайфай|wi-?fi$|онлайн$|связь$",["M12 20h.01","M2 8.82a15 15 0 0 1 20 0","M5 12.859a10 10 0 0 1 14 0","M8.5 16.429a5 5 0 0 1 7 0"]],
+ ["code-xml","Код","Технологии","код(?:а|ом|ы)?$|программи|разработчик|сайт|приложени",["m18 16 4-4-4-4","m6 8-4 4 4 4","m14.5 4-5 16"]],
+ ["shield-check","Защита","Технологии","защит|безопасн|парол|шифрован|конфиденциал",["M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z","m9 12 2 2 4-4"]],
+ ["battery-charging","Заряд","Технологии","аккумулятор|заряд|батаре",["M15 7h1a2 2 0 0 1 2 2v6a2 2 0 0 1-2 2h-2","M6 7H4a2 2 0 0 0-2 2v6a2 2 0 0 0 2 2h1","m11 7-3 5h4l-3 5","M22 11L22 13"]],
+ ["message-circle","Сообщение","Общение","сообщени|чат(?:а|у|е|ом|ы)?$|комментар|комментир|напишит|диалог",["M7.9 20A9 9 0 1 0 4 16.1L2 22Z"]],
+ ["mail","Почта","Общение","почт|письм|рассылк|email|e-mail",["M4 4h16q2 0 2 2v12q0 2 -2 2h-16q-2 0 -2 -2v-12q0 -2 2 -2Z","m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"]],
+ ["bell","Уведомления","Общение","уведомлени|колокольчик|напоминани|оповещени",["M10.268 21a2 2 0 0 0 3.464 0","M3.262 15.326A1 1 0 0 0 4 17h16a1 1 0 0 0 .74-1.673C19.41 13.956 18 12.499 18 8A6 6 0 0 0 6 8c0 4.499-1.411 5.956-2.738 7.326"]],
+ ["users-round","Аудитория","Общение","аудитори|команд[ауые]|подписчик|клиент|пользовател|люд(?:и|ей|ям|ьми|ях)$|друз(?:ья|ей|ям|ьями)$",["M18 21a8 8 0 0 0-16 0","M5 8a5 5 0 1 0 10 0a5 5 0 1 0 -10 0","M22 20c0-3.37-2-6.5-4-8a5 5 0 0 0-.45-8.3"]],
+ ["heart","Любовь","Общение","сердц|любов|люблю|любит|любим|симпати",["M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z"]],
+ ["thumbs-up","Лайк","Общение","лайк|понрави|одобрен",["M7 10v12","M15 5.88 14 10h5.83a2 2 0 0 1 1.92 2.56l-2.33 8A2 2 0 0 1 17.5 22H4a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2h2.76a2 2 0 0 0 1.79-1.11L12 2a3.13 3.13 0 0 1 3 3.88Z"]],
+ ["send","Отправка","Общение","отправ|поделит|перешлит|расшар",["M14.536 21.686a.5.5 0 0 0 .937-.024l6.5-19a.496.496 0 0 0-.635-.635l-19 6.5a.5.5 0 0 0-.024.937l7.93 3.18a2 2 0 0 1 1.112 1.11z","m21.854 2.147-10.94 10.939"]],
+ ["video","Видео","Медиа и идеи","видео|ролик|съемк|фильм|монтаж",["m16 13 5.223 3.482a.5.5 0 0 0 .777-.416V7.87a.5.5 0 0 0-.752-.432L16 10.5","M4 6h10q2 0 2 2v8q0 2 -2 2h-10q-2 0 -2 -2v-8q0 -2 2 -2Z"]],
+ ["camera","Фото","Медиа и идеи","фото|камер[аыуеой]|снимок|снимк",["M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z","M9 13a3 3 0 1 0 6 0a3 3 0 1 0 -6 0"]],
+ ["mic","Голос","Медиа и идеи","голос|микрофон|озвуч|подкаст",["M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z","M19 10v2a7 7 0 0 1-14 0v-2","M12 19L12 22"]],
+ ["headphones","Звук","Медиа и идеи","музык|наушник|аудио|звук",["M3 14h3a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-7a9 9 0 0 1 18 0v7a2 2 0 0 1-2 2h-1a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2h3"]],
+ ["lightbulb","Идея","Медиа и идеи","иде(?:я|и|ю|й|е|ями|ям|ях)$|вдохнов|придум|креатив|инсайт",["M15 14c.2-1 .7-1.7 1.5-2.5 1-.9 1.5-2.2 1.5-3.5A6 6 0 0 0 6 8c0 1 .2 2.2 1.5 3.5.7.7 1.3 1.5 1.5 2.5","M9 18h6","M10 22h4"]],
+ ["palette","Дизайн","Медиа и идеи","дизайн|палитр|цвет(?:а|ов|ом|у|е)?$|иллюстрац|иллюстр",["M13 6.5a0.5 0.5 0 1 0 1 0a0.5 0.5 0 1 0 -1 0","M17 10.5a0.5 0.5 0 1 0 1 0a0.5 0.5 0 1 0 -1 0","M8 7.5a0.5 0.5 0 1 0 1 0a0.5 0.5 0 1 0 -1 0","M6 12.5a0.5 0.5 0 1 0 1 0a0.5 0.5 0 1 0 -1 0","M12 2C6.5 2 2 6.5 2 12s4.5 10 10 10c.926 0 1.648-.746 1.648-1.688 0-.437-.18-.835-.437-1.125-.29-.289-.438-.652-.438-1.125a1.64 1.64 0 0 1 1.668-1.668h1.996c3.051 0 5.555-2.503 5.555-5.554C21.965 6.012 17.461 2 12 2z"]],
+ ["book-open","Обучение","Медиа и идеи","книг|читат|обуч|знани|образовани|урок",["M12 7v14","M3 18a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h5a4 4 0 0 1 4 4 4 4 0 0 1 4-4h5a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1h-6a3 3 0 0 0-3 3 3 3 0 0 0-3-3z"]],
+ ["clock","Время","Цели и время","врем(?:я|ени|енем)$|час(?:а|ы|ов|у)?$|минут|секунд",["M2 12a10 10 0 1 0 20 0a10 10 0 1 0 -20 0","M12 6 12 12 16 14"]],
+ ["calendar-days","Календарь","Цели и время","календар|недел|месяц|дедлайн|расписани|дат[ауые]$",["M8 2v4","M16 2v4","M5 4h14q2 0 2 2v14q0 2 -2 2h-14q-2 0 -2 -2v-14q0 -2 2 -2Z","M3 10h18","M8 14h.01","M12 14h.01","M16 14h.01","M8 18h.01","M12 18h.01","M16 18h.01"]],
+ ["target","Цель","Цели и время","цел(?:ь|и)$|целей|целям|мишен|задач",["M2 12a10 10 0 1 0 20 0a10 10 0 1 0 -20 0","M6 12a6 6 0 1 0 12 0a6 6 0 1 0 -12 0","M10 12a2 2 0 1 0 4 0a2 2 0 1 0 -4 0"]],
+ ["rocket","Запуск","Цели и время","старт(?:а|ом|ует|овать)?$|запуск|запуст|ракет|взлет",["M4.5 16.5c-1.5 1.26-2 5-2 5s3.74-.5 5-2c.71-.84.7-2.13-.09-2.91a2.18 2.18 0 0 0-2.91-.09z","m12 15-3-3a22 22 0 0 1 2-3.95A12.88 12.88 0 0 1 22 2c0 2.72-.78 7.5-6 11a22.35 22.35 0 0 1-4 2z","M9 12H4s.55-3.03 2-4c1.62-1.08 5 0 5 0","M12 15v5s3.03-.55 4-2c1.08-1.62 0-5 0-5"]],
+ ["trophy","Победа","Цели и время","побед|успех|чемпион|наград|достижени|рекорд",["M6 9H4.5a2.5 2.5 0 0 1 0-5H6","M18 9h1.5a2.5 2.5 0 0 0 0-5H18","M4 22h16","M10 14.66V17c0 .55-.47.98-.97 1.21C7.85 18.75 7 20.24 7 22","M14 14.66V17c0 .55.47.98.97 1.21C16.15 18.75 17 20.24 17 22","M18 2H6v7a6 6 0 0 0 12 0V2Z"]],
+ ["list-checks","План","Цели и время","список|списк|чек-?лист|план(?:а|у|ом|ы|е)?$|этап|шаг",["m3 17 2 2 4-4","m3 7 2 2 4-4","M13 6h8","M13 12h8","M13 18h8"]],
+ ["zap","Энергия","Цели и время","скорост|ускор|энерги|молни|мгновенн|быстр",["M4 14a1 1 0 0 1-.78-1.63l9.9-10.2a.5.5 0 0 1 .86.46l-1.92 6.02A1 1 0 0 0 13 10h7a1 1 0 0 1 .78 1.63l-9.9 10.2a.5.5 0 0 1-.86-.46l1.92-6.02A1 1 0 0 0 11 14z"]],
+ ["map-pin","Место","Жизнь","локаци|местоположени|адрес|геолокаци|координат",["M20 10c0 4.993-5.539 10.193-7.399 11.799a1 1 0 0 1-1.202 0C9.539 20.193 4 14.993 4 10a8 8 0 0 1 16 0","M9 10a3 3 0 1 0 6 0a3 3 0 1 0 -6 0"]],
+ ["plane","Полёт","Жизнь","самолет|полет(?:а|ы|ом)?$|авиабилет|путешеств|отпуск|рейс",["M17.8 19.2 16 11l3.5-3.5C21 6 21.5 4 21 3c-1-.5-3 0-4.5 1.5L13 8 4.8 6.2c-.5-.1-.9.1-1.1.5l-.3.5c-.2.5-.1 1 .3 1.3L9 12l-2 3H4l-1 1 3 2 2 3 1-1v-3l3-2 3.5 5.3c.3.4.8.5 1.3.3l.5-.2c.4-.3.6-.7.5-1.2z"]],
+ ["car","Автомобиль","Жизнь","авто(?:мобил.*)?$|машин[аыуеой]|такси|водител",["M19 17h2c.6 0 1-.4 1-1v-3c0-.9-.7-1.7-1.5-1.9C18.7 10.6 16 10 16 10s-1.3-1.4-2.2-2.3c-.5-.4-1.1-.7-1.8-.7H5c-.6 0-1.1.4-1.4.9l-1.4 2.9A3.7 3.7 0 0 0 2 12v4c0 .6.4 1 1 1h2","M5 17a2 2 0 1 0 4 0a2 2 0 1 0 -4 0","M9 17h6","M15 17a2 2 0 1 0 4 0a2 2 0 1 0 -4 0"]],
+ ["house","Дом","Жизнь","дом(?:а|е|ом|у|ой|ов)?$|квартир|недвижим|жиль",["M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8","M3 10a2 2 0 0 1 .709-1.528l7-5.999a2 2 0 0 1 2.582 0l7 5.999A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"]],
+ ["activity","Здоровье","Жизнь","здоров|пульс|медицин|врач|тренировк|спорт",["M22 12h-2.48a2 2 0 0 0-1.93 1.46l-2.35 8.36a.25.25 0 0 1-.48 0L9.24 2.18a.25.25 0 0 0-.48 0l-2.35 8.36A2 2 0 0 1 4.49 12H2"]],
+ ["coffee","Кофе","Жизнь","кофе|капучино|эспрессо|латте",["M10 2v2","M14 2v2","M16 8a1 1 0 0 1 1 1v8a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4V9a1 1 0 0 1 1-1h14a4 4 0 1 1 0 8h-1","M6 2v2"]],
+ ["globe","Мир","Жизнь","планет|земл[яиею]|мир(?:а|е|ом|у)?$|глобальн|стран[ауые]$",["M2 12a10 10 0 1 0 20 0a10 10 0 1 0 -20 0","M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20","M2 12h20"]]
+].map(([key,name,group,source,paths])=>({
+ id:'ic-'+key,key,name,group,match:new RegExp('^(?:'+source+')','u'),paths
+}));
+const iconById=new Map(iconLibrary.map(icon=>[icon.id,icon]));
+const iconChoices=new Map();
+const iconToken=w=>w.toLocaleLowerCase('ru-RU').replace(/ё/g,'е').replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu,'');
+function iconFor(words,i){
+ const w=words[i],prev=words[i-1]||'',next=words[i+1]||'';
+ if(!w||prev==='не')return;
+ if(/^врем/.test(w)&&/^(это|то|свое|настоящее|тем)$/.test(prev))return;
+ if(/^счет/.test(w)&&/^(банковск|расчетн|оплат|пополн)/.test(prev))return 'ic-banknote';
+ if(/^входящ/.test(prev)&&/^звон/.test(w))return 'ic-smartphone';
+ if(/^баланс/.test(w)&&/^(счет|карт|кошель)/.test(next))return 'ic-wallet';
+ if(/^интеллект/.test(w)&&prev.startsWith('искусственн'))return 'ic-brain-circuit';
+ if(/^сет[ьи]/.test(w)&&prev.startsWith('социальн'))return 'ic-users-round';
+ if(/^карт/.test(w)&&/^(банковск|кредитн|дебетов|платежн)/.test(prev))return 'ic-credit-card';
+ if(/^карт/.test(w)&&/^(город|мир|стран|местност)/.test(next))return 'ic-map-pin';
+ if(/^рост/.test(w)&&/^(человек|ребенк|малыш|дерев)/.test(next))return;
+ if(/^мир/.test(w)&&/^(заключ|подпис)/.test(prev))return;
+ if(/^машинн/.test(w)&&next.startsWith('обучен'))return 'ic-brain-circuit';
+ if(prev.startsWith('машинн')&&w.startsWith('обучен'))return;
+ return iconLibrary.find(icon=>icon.match.test(w))?.id;
+}
+function timeIcons(s,sceneIndex){
+ const words=tokens(s.line).map(k=>iconToken(k.word));
+ const overrides=iconChoices.get(sceneIndex);
+ s.icons=[];let index=0,previous='';
+ for(const seg of s.segments){
+  for(const cue of seg.cues){
+   for(let j=cue.start;j<=cue.end;j++,index++){
+    const automatic=iconFor(words,index),manual=overrides?.has(index);
+    const id=manual?overrides.get(index):automatic,icon=iconById.get(id);
+    const duplicate=previous===id;previous=id;
+    if(!icon||(!manual&&duplicate))continue;
+    // Метки голоса локальны для фрагмента. Не продлеваем значок на паузу в конце шаблона.
+    const mark=seg.voice?.words[j];
+    const start=mark?.start??cue.at;
+    const end=mark?Math.min(mark.end,seg.voice.words[j+1]?.start??seg.d):
+     Math.min(cue.until,start+Math.min(.86,spokenSeconds(cue.text)+.14));
+    if(end<=start)continue;
+    s.icons.push({icon,index,start:seg.a+start,end:seg.a+end,type:seg.type});
+   }
+  }
+ }
+}
+function refreshIconWords(){
+ const s=scenes[+$('sceneChoice').value],sel=$('iconWord'),old=sel.value;
+ const words=s?tokens(s.line):[];
+ sel.replaceChildren(...words.map(({word},i)=>{
+  const event=s.icons?.find(e=>e.index===i);
+  return new Option((i+1)+'. '+word+(event?' · '+event.icon.name:''),i);
+ }));
+ if(words.length)sel.value=String(Math.min(+old||0,words.length-1));
+}
+function assignIcon(id){
+ const i=+$('sceneChoice').value,s=scenes[i],j=+$('iconWord').value;
+ if(!s||!$('iconWord').value){$('applyStatus').textContent='Добавьте реплику в редакторе и выберите слово.';return}
+ if(id!==null&&id!==false&&!iconById.has(id)){$('applyStatus').textContent='Выберите иконку на карточке.';return}
+ const edits=iconChoices.get(i)||new Map();
+ if(id===null)edits.delete(j);else edits.set(j,id);
+ iconChoices.set(i,edits);direct();refreshIconWords();
+ const event=scenes[i].icons.find(e=>e.index===j);
+ $('applyStatus').textContent='«'+tokens(s.line)[j].word+'» · '+(event?event.icon.name:'Без иконки');
+ if(event)showPosition(s.a+(event.start+event.end)/2);
+}
+// Одна геометрия для карточек, плеера и записи. Длина контура нужна для прорисовки.
+function iconShapes(icon){
+ if(!icon.shapes){
+  const measure=document.createElementNS('http://www.w3.org/2000/svg','path');
+  icon.shapes=icon.paths.map(d=>{
+   measure.setAttribute('d',d);
+   return {path:new Path2D(d),length:measure.getTotalLength()};
+  });
+ }
+ return icon.shapes;
+}
+function drawIcon(c,icon,x,y,size,p,preview=false){
+ if(p<=0||p>=1)return;
+ const key=icon.key,phase=p*Math.PI*2,wave=Math.sin(phase),beat=Math.sin(p*Math.PI);
+ const enter=back(p/(preview ? .32:.26)),out=sm((p-.81)/.19);
+ const scale=size/24*(.76+.24*enter-.12*out);
+ c.save();c.globalAlpha*=sm(p/.09)*(1-out);
+ c.translate(x,y+size*.12*(1-enter));c.scale(scale,scale);
+ const aura=c.createRadialGradient(0,0,1,0,0,18);
+ aura.addColorStop(0,col(92,54,.22));aura.addColorStop(1,col(92,50,0));
+ c.fillStyle=aura;c.fillRect(-18,-18,36,36);
+ if(['rocket','plane','send','trending-up'].includes(key)){
+  const glide=3.1*(sm(p)-.5);c.translate(glide,-glide);
+ }else if(['car','shopping-cart','credit-card','mail'].includes(key)){
+  c.translate(5*(sm(p)-.5),-.7*beat);
+ }else if(key==='bell'){
+  c.translate(0,-9);c.rotate(.32*Math.sin(phase*2.35)*beat);c.translate(0,9);
+ }else if(['heart','activity','zap','target'].includes(key)){
+  const z=1+.14*beat*Math.sin(phase*2-.5);c.scale(z,z);
+ }else if(['smartphone','headphones','mic','video'].includes(key)){
+  c.rotate(.095*beat*Math.sin(phase*2));
+ }else if(['map-pin','thumbs-up','trophy','briefcase-business','house'].includes(key)){
+  c.translate(0,-2.5*beat*beat);c.rotate(.09*wave);
+ }else{
+  c.rotate(-.16*(1-enter)+.05*wave);c.translate(0,.63*wave);
+ }
+ const ink=c.createLinearGradient(4,1,21,22);
+ ink.addColorStop(0,'#fff');ink.addColorStop(.42,col(95,83));ink.addColorStop(1,col(97,57));
+ c.strokeStyle=ink;c.lineWidth=1.85;c.lineCap=c.lineJoin='round';
+ c.translate(-12,-12);
+ const shapes=iconShapes(icon);
+ shapes.forEach(({path,length},i)=>{
+  const progress=eo((p-i/shapes.length*(preview ? .24:.08))/(preview ? .38:.23));
+  if(!progress)return;
+  c.save();
+  if(progress<1&&length>1)c.setLineDash([progress*length,length+2]);
+  if(key==='clock'&&i===1){c.translate(12,12);c.rotate(phase);c.translate(-12,-12)}
+  if(key==='globe'&&i===1){c.translate(12,0);c.scale(.65+.35*Math.cos(phase),1);c.translate(-12,0)}
+  if(key==='camera'&&i===1){c.translate(12,13);c.scale(1+beat*.38,1+beat*.38);c.translate(-12,-13)}
+  if(key==='coffee'&&i!==2)c.translate(0,-1.7*beat*(.75+.25*Math.sin(phase+i)));
+  if(key==='rocket'&&!i)c.translate(-.85*wave,.85*wave);
+  if(['brain-circuit','calendar-days','wifi','list-checks','palette','battery-charging'].includes(key))
+   c.globalAlpha*=.73+.27*Math.cos(phase*1.6+i*1.25);
+  if((key==='shield-check'||key==='target'||key==='badge-percent')&&i)c.strokeStyle=col(95,60);
+  c.stroke(path);c.restore();
+ });
+ if(key==='lightbulb'||key==='trophy'||key==='zap'){
+  c.lineWidth=1.16;c.strokeStyle=col(98,66);c.globalAlpha*=beat;
+  for(const a of [-2.88,-2.28,-.86,-.26]){
+   const ray=r=>[12+r*Math.cos(a),10+r*Math.sin(a)];
+   c.beginPath();c.moveTo(...ray(10+2*p));c.lineTo(...ray(10+2*p+3*beat));c.stroke();
+  }
+ }
+ c.restore();
+}
+function iconPreview(c,icon,t){
+ const gradient=c.createLinearGradient(0,280,720,1000);
+ gradient.addColorStop(0,col(37,13));gradient.addColorStop(1,col(43,5));fill(c,gradient);
+ drawIcon(c,icon,360,640,354,(t%2.1)/2.1,true);
+}
+function sceneIcon(c,s,u){
+ const event=s.icons?.find(v=>v.start<=u&&u<v.end);
+ if(!event)return;
+ const {icon,start,end,type}=event;
+ const chart=!!s.infographic,low=type.startsWith('subBall')||type.startsWith('ac');
+ const y=chart?1124:low?993:282;
+ const x=!chart&&type==='subArcDown'?148:360;
+ drawIcon(c,icon,x,y,chart?144:type.startsWith('subArc')?158:210,(u-start)/(end-start));
+}
 const animationNames={};
+for(const icon of iconLibrary)animationNames[icon.id]=icon.name;
 T.stackCards=(c,s,u)=>{for(let i=2;i>=0;i--)item(c,360+(i-1)*35,640+(i-1)*35,back((u-i*.12)/.65),1,0,c=>{c.fillStyle=i?col(55,25+i*5):col(90,62);c.beginPath();c.roundRect(-290,-145,580,290,30);c.fill()},(i-1)*.07);words(c,s.line,640,55,u,s.d,false)};
 T.countdown=(c,s,u)=>{item(c,360,470,back(u/.6),1,0,c=>{c.fillStyle=col(90,62);c.beginPath();c.arc(0,0,110,0,7);c.fill();label(c,String(Math.max(1,3-Math.floor(u))),0,5,120,col(90,10))});words(c,s.line,760,65,u,s.d,true)};
 Object.assign(animationNames,{run:'Бегущая строка',subArcRight:'Нить вправо',subArcLeft:'Нить влево',subArcCircle:'Нить по кругу',subArcDown:'Нить вниз',subPhrase:'Обычные фразы',subOne:'Одно слово',subBall:'Прыгающий кружок',subBallUp:'Кружок: лесенка вверх',subBallDown:'Кружок: лесенка вниз',swap:'Смена слов',cards:'Карточки',stackCards:'Стопка карточек',countdown:'Цифровой ритм',button:'Кнопка',object:'Изображение',reveal:'Появление бренда',cta:'Финал',words:'Слова лесенкой'});
 for(const id of transitionIds)animationNames[id]=TRANSITIONS[id].name;
 BG.forEach((b,i)=>animationNames['bg'+i]=b[0]);
-const animationGroups={'Фоны':[],'Субтитры':['run','subArcRight','subArcLeft','subArcCircle','subArcDown','subBall','subBallUp','subBallDown'],'Акцент текста':[],'Инфографика':['swap','cards','stackCards','countdown','button','object'],'Переходы':transitionIds,'Бренд':['reveal','cta']};
+const animationGroups={'Фоны':[],'Субтитры':['run','subArcRight','subArcLeft','subArcCircle','subArcDown','subBall','subBallUp','subBallDown'],'Акцент текста':[],'Инфографика':['swap','cards','stackCards','countdown','button','object'],'Иконки':iconLibrary.map(icon=>icon.id),'Переходы':transitionIds,'Бренд':['reveal','cta']};
 (()=>{
 const split=s=>captionUnits(s.line.replace(/[\[\]]/g,'').trim().split(/\s+/).filter(Boolean)).map(unit=>unit.text);
 const inkOf=s=>s.dark?'#fff':'#111';
@@ -1431,7 +1685,8 @@ function previewTransition(c,id,t){
 }
 function renderPreview(id,t,sample){
  const c=previewSurface.getContext('2d');c.clearRect(0,0,W,H);
- if(kind(id)==='bg')BG[+id.slice(2)][2](c,t);
+ if(iconById.has(id))iconPreview(c,iconById.get(id),t);
+ else if(kind(id)==='bg')BG[+id.slice(2)][2](c,t);
  else if(kind(id)==='tr')previewTransition(c,id,t);
  else{paintBackground(c,sample,t%sample.d);paintForeground(c,sample,t%sample.d)}
 }
@@ -1439,22 +1694,26 @@ function renderCard(card,id,t,sample){
  renderPreview(id,t,sample);
  const canvas=card.querySelector('canvas'),c=canvas.getContext('2d');
  if(kind(id)==='tr')c.imageSmoothingQuality='high';
- c.clearRect(0,0,canvas.width,canvas.height);c.drawImage(previewSurface,0,0,canvas.width,canvas.height);
+ c.clearRect(0,0,canvas.width,canvas.height);
+ if(iconById.has(id))c.drawImage(previewSurface,0,280,720,720,0,0,canvas.width,canvas.height);
+ else c.drawImage(previewSurface,0,0,canvas.width,canvas.height);
 }
 function stopPreview(){if(pvRaf)cancelAnimationFrame(pvRaf);pvRaf=0;if(activeCard){activeCard.querySelector('.card-hint').textContent='▶ Нажмите для просмотра';activeCard=null}}
 function preview(id,card){
  if(activeCard===card){stopPreview();return}
  stopPreview();selected=id;activeCard=card;pvStart=performance.now();
  document.querySelectorAll('#grid button').forEach(b=>{const on=b===card;b.classList.toggle('on',on);b.setAttribute('aria-pressed',String(on))});
+ if(iconById.has(id))$('apply').textContent='Применить «'+iconById.get(id).name+'» к слову';
  card.querySelector('.card-hint').textContent='❚❚ Остановить предпросмотр';const sample=previewSample(id);
  (function frame(now){if($('libraryPage').hidden||activeCard!==card){stopPreview();return}renderCard(card,id,Math.max(0,(now-pvStart)/1000)*animationRate(id),sample);pvRaf=requestAnimationFrame(frame)})(pvStart);
 }
 function buttons(box,names,fn){$(box).replaceChildren(...names.map((n,i)=>{const b=document.createElement('button');b.textContent=n;b.onclick=()=>{[...$(box).children].forEach(x=>x.classList.toggle('on',x===b));fn(n,i)};return b}))}
 function show(ids){
+ if(!$('iconControls').hidden)$('apply').textContent='Применить к слову';
  stopPreview();if(previewObserver)previewObserver.disconnect();selected=null;
  const cards=ids.map(id=>{const b=document.createElement('button');b.type='button';b.className='preview-card';b.dataset.id=id;b.setAttribute('aria-pressed','false');
-  const canvas=document.createElement('canvas'),scale=kind(id)==='tr'?2:1;
-  canvas.width=144*scale;canvas.height=256*scale;canvas.setAttribute('aria-hidden','true');
+  const canvas=document.createElement('canvas'),scale=kind(id)==='tr'||iconById.has(id)?2:1;
+  canvas.width=144*scale;canvas.height=(iconById.has(id)?144:256)*scale;canvas.setAttribute('aria-hidden','true');
   const copy=document.createElement('span');copy.className='card-copy';
   const title=document.createElement('span');title.className='card-title';title.textContent=animationNames[id];
   if(TRANSITIONS[id]){
@@ -1474,7 +1733,8 @@ function show(ids){
  else cards.forEach(card=>poster(card,card.dataset.id));
 }
 function category(name){
- const transitions=name==='Переходы';
+ const transitions=name==='Переходы',icons=name==='Иконки';
+ $('grid').classList.toggle('icons',icons);$('iconControls').hidden=!icons;
  $('grid').classList.toggle('transitions',transitions);
  $('sceneChoice').dataset.mode=transitions?'transition':'scene';
  $('sceneChoice').setAttribute('aria-label',transitions?'Переход между репликами':'Строка сценария');
@@ -1488,6 +1748,16 @@ function category(name){
  $('groups').replaceChildren();
  if(name==='Фоны'){buttons('groups',GROUPS.map(g=>g[0]),(n,i)=>bgGroup(i));bgGroup(0)}
  else if(name==='Субтитры'){const names=Object.keys(subtitleGroups);buttons('groups',names,n=>show(subtitleGroups[n]));$('groups').children[0]?.classList.add('on');show(subtitleGroups[names[0]])}
+ else if(icons){
+  $('libraryHelp').textContent='Импортированные иконки Lucide. Нажмите на карточку для просмотра. Редактор подбирает иконки по словам сценария. Внизу можно изменить выбор для отдельного слова.';
+  $('choiceLabel').textContent='Реплика для иконки';
+  $('apply').textContent='Применить к слову';
+  $('reset').textContent='Вернуть автоподбор для слова';
+  refreshIconWords();
+  const names=['Все',...new Set(iconLibrary.map(icon=>icon.group))];
+  buttons('groups',names,(group,i)=>show(iconLibrary.filter(icon=>!i||icon.group===group).map(icon=>icon.id)));
+  $('groups').children[0].classList.add('on');show(animationGroups[name]);
+ }
  else if(transitions){
   const names=['Все',...new Set(transitionIds.map(id=>TRANSITIONS[id].group))];
   buttons('groups',names,(group,i)=>show(transitionIds.filter(id=>!i||TRANSITIONS[id].group===group)));
@@ -1497,7 +1767,11 @@ function category(name){
 buttons('cats',Object.keys(animationGroups),category);
 $('libraryTab').onclick=()=>{stop();$('editor').hidden=true;$('libraryPage').hidden=false;$('libraryTab').setAttribute('aria-current','page');$('editorTab').removeAttribute('aria-current');category('Фоны')};
 $('editorTab').onclick=()=>{stopPreview();if(previewObserver)previewObserver.disconnect();$('libraryPage').hidden=true;$('editor').hidden=false;$('editorTab').setAttribute('aria-current','page');$('libraryTab').removeAttribute('aria-current');draw(+$('seek').value/1000*dur)};
+$('sceneChoice').onchange=()=>{if(!$('iconControls').hidden){$('iconWord').value='0';refreshIconWords();$('applyStatus').textContent=''}};
+$('iconWord').onchange=()=>{$('applyStatus').textContent=''};
+$('iconOff').onclick=()=>assignIcon(false);
 function setChoice(value){
+  if(!$('iconControls').hidden){assignIcon(value===null?null:selected||'');return}
   const i=+$('sceneChoice').value,between=$('sceneChoice').dataset.mode==='transition';
   if(between){
    if(!scenes[i+1]){$('applyStatus').textContent='Для перехода добавьте хотя бы две реплики в сценарий.';return}
@@ -1581,7 +1855,10 @@ async function run(record){
 $('play').onclick=()=>raf?stop():run(false).catch(e=>{stop();$('msg').textContent='Не удалось запустить: '+e.message});
 $('rec').onclick=()=>run(true).catch(e=>{stop();$('rec').disabled=false;$('seek').disabled=false;$('msg').textContent='Не удалось записать: '+e.message+'. Откройте файл в свежем Chrome.'});
 $('seek').oninput=()=>{const t=+$('seek').value/1000*dur;showPosition(t);if(raf){const lead=audioBus?.05:0;if(audioBus)scheduleVoice(t,lead);playbackStart=performance.now()+lead*1000-t*1000}};
-['script','brand','contact','sec','pal'].forEach(id=>$(id).oninput=()=>{stop();if(id==='script'){directedPlan=[];directedScript='';autoScenes=[];currentTime=0;$('seek').value=0}direct();showPosition(Math.min(currentTime,dur))});
+['script','brand','contact','sec','pal'].forEach(id=>$(id).oninput=()=>{stop();if(id==='script'){
+ const next=$('script').value.split('\n').map(line=>line.trim()).filter(Boolean);
+ for(const i of iconChoices.keys())if(scenes[i]?.line!==next[i])iconChoices.delete(i);
+ directedPlan=[];directedScript='';autoScenes=[];currentTime=0;$('seek').value=0}direct();showPosition(Math.min(currentTime,dur))});
 $('shuffle').onclick=()=>{stop();autoScenes=[];direct();$('msg').textContent=scenes.length?'Новый вариант собран. Выбранные вручную элементы сохранены.':(planError||'Введите сценарий для сборки видео.')};
 
 const load=f=>new Promise((ok,no)=>{const i=new Image();i.onload=()=>ok(i);i.onerror=no;i.src=URL.createObjectURL(f)});
@@ -1644,7 +1921,7 @@ $('ai').onclick=async()=>{
   try{
     const r=await fetch(url+'/script',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({prompt,seconds:+$('sec').value})});
     const d=await r.json();if(!r.ok)throw Error(d.error||'HTTP '+r.status);
-    choices=[];bgs=[];trs=[];autoScenes=[];directedPlan=[];directedScript='';currentTime=0;$('seek').value=0;$('script').value=d.segments.map(x=>x.text.replace(/\n/g,' ')).join('\n');stop();direct();$('msg').textContent='Сценарий готов. Подбираю анимации по смыслу…';try{await analyzeScript();$('msg').textContent='Сценарий и подбор анимаций готовы. Проверьте текст и план.'}catch(e){$('msg').textContent='Сценарий готов. Анализ по смыслу недоступен: '+e.message+' Используется упрощённый подбор.'}
+    iconChoices.clear();choices=[];bgs=[];trs=[];autoScenes=[];directedPlan=[];directedScript='';currentTime=0;$('seek').value=0;$('script').value=d.segments.map(x=>x.text.replace(/\n/g,' ')).join('\n');stop();direct();$('msg').textContent='Сценарий готов. Подбираю анимации по смыслу…';try{await analyzeScript();$('msg').textContent='Сценарий и подбор анимаций готовы. Проверьте текст и план.'}catch(e){$('msg').textContent='Сценарий готов. Анализ по смыслу недоступен: '+e.message+' Используется упрощённый подбор.'}
   }catch(e){$('msg').textContent='Сценарий не получен: '+e.message}
   $('ai').disabled=false;
 };

@@ -15,6 +15,10 @@ button:disabled{opacity:.5}.row{display:flex;gap:8px}.row>*{flex:1;min-width:0}
 canvas{width:100%;max-height:82vh;object-fit:contain;border-radius:14px;background:#000}
 #plan,#msg{white-space:pre-line;opacity:.8;line-height:1.6}h1{font-size:22px;margin:0 0 6px}
 [hidden]{display:none!important}.topnav{max-width:960px;margin:20px auto 0;padding:0 20px;display:flex;gap:8px}.topnav button{width:auto}button[aria-current],.cats button.on{background:var(--acc);color:var(--bg)}.lib{grid-column:1/-1;display:block}.panel{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:20px}.cats{display:flex;gap:8px;flex-wrap:wrap}.cats button{width:auto}#grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(138px,1fr));gap:14px;margin-top:16px}.preview-card{display:flex;flex-direction:column;overflow:hidden;padding:0;text-align:left;min-width:0;margin:0;border:1px solid var(--line);border-radius:12px;background:var(--card)}.preview-card.on{outline:2px solid var(--acc);outline-offset:2px}.preview-card canvas{display:block;width:100%;height:auto;aspect-ratio:9/16;max-height:none;object-fit:cover;border-radius:0;background:#fff}.preview-card .card-copy{display:flex;flex-direction:column;gap:6px;padding:10px;line-height:1.35}.preview-card .card-title{font-size:13px;font-weight:800}.preview-card .card-hint{font-size:11px;opacity:.7}.library-help{line-height:1.5;opacity:.75}@media(max-width:480px){#grid{grid-template-columns:repeat(2,minmax(0,1fr))}}@media(max-width:720px){.lib{grid-template-columns:1fr}}
+@media(min-width:780px){#grid.transitions{grid-template-columns:repeat(4,minmax(0,1fr))}}
+#grid.transitions .card-copy{width:100%}
+#grid.transitions .card-title{display:flex;align-items:baseline;justify-content:space-between;gap:4px;flex-wrap:wrap}
+.card-duration{font-size:11px;font-weight:600;opacity:.72;font-variant-numeric:tabular-nums}
 </style></head><body><nav class="topnav"><button id="editorTab" aria-current="page">Редактор</button><button id="libraryTab">Библиотека анимаций</button></nav><main id="editor">
 <section>
 <h1>Режиссёр</h1>
@@ -38,7 +42,7 @@ canvas{width:100%;max-height:82vh;object-fit:contain;border-radius:14px;backgrou
 <p id="msg"></p>
 </section>
 </main>
-<main id="libraryPage" hidden><div class="lib"><section class="panel"><h1>Библиотека анимаций</h1><p class="library-help">Нажмите на карточку, чтобы запустить предпросмотр. Одновременно воспроизводится только одна анимация.</p><div class="cats" id="cats"></div><div class="cats" id="groups"></div><div id="grid"></div><h2>Применить к сцене</h2><select id="sceneChoice" aria-label="Строка сценария"></select><button class="main" id="apply">Применить выбранную анимацию</button><button id="reset">Сбросить этот тип настройки</button><p id="applyStatus" role="status"></p></section></div></main>
+<main id="libraryPage" hidden><div class="lib"><section class="panel"><h1>Библиотека анимаций</h1><p class="library-help" id="libraryHelp">Нажмите на карточку, чтобы запустить предпросмотр. Одновременно воспроизводится только одна анимация.</p><div class="cats" id="cats"></div><div class="cats" id="groups"></div><div id="grid"></div><h2 id="choiceLabel">Применить к сцене</h2><select id="sceneChoice" aria-label="Строка сценария"></select><button class="main" id="apply">Применить выбранную анимацию</button><button id="reset">Сбросить этот тип настройки</button><p id="applyStatus" role="status"></p></section></div></main>
 <script>
 const $=id=>document.getElementById(id),W=720,H=1280,g=$('cv').getContext('2d');
 const mk=()=>{const c=document.createElement('canvas');c.width=W;c.height=H;return c};
@@ -159,6 +163,36 @@ function timeInfographic(s){
  graphic.items=events.map(e=>e.raw);graphic.events=events;
  graphic.start=events[0].at;
 }
+// У каждой пары соседних реплик один переход. Сохраняем выбор до следующей сборки.
+function planBackgrounds(){
+ const used=new Set(trs.slice(0,Math.max(0,scenes.length-1)).filter(Boolean));
+ scenes.forEach((s,i)=>{
+  const auto=autoScenes[i],prev=scenes[i-1],next=bgs[i+1];
+  if(auto.bg===undefined||auto.bg===prev?.background||auto.bg===next){
+   const pool=BG.map((_,n)=>n).filter(n=>BG[n][3]!==BG[prev?.background]?.[3]&&BG[n][3]!==BG[next]?.[3]);
+   auto.bg=pickDifferent(pool);
+  }
+  s.background=bgs[i]===prev?.background?auto.bg:bgs[i]??auto.bg;
+  if(i===scenes.length-1)return;
+  if(trs[i]){s.transition=trs[i];return}
+  const available=transitionIds.filter(id=>!used.has(id));
+  const varied=available.filter(id=>TRANSITIONS[id].group!==TRANSITIONS[prev?.transition]?.group);
+  const pool=varied.length?varied:available;
+  const suggested=directedScript===$('script').value?directedPlan[i]?.transition:null;
+  if(!available.includes(auto.transition))auto.transition=pool.includes(suggested)?suggested:pickDifferent(pool);
+  s.transition=auto.transition;
+  used.add(s.transition);
+ });
+}
+function sceneOptions(){
+ const sel=$('sceneChoice'),old=sel.value,between=sel.dataset.mode==='transition';
+ const list=between?scenes.slice(0,-1):scenes;
+ sel.replaceChildren(...list.map((s,i)=>{
+  const title=s.line.replace(/[\[\]]/g,'').slice(0,50);
+  return new Option(between?`${i+1} → ${i+2} · ${title} · ${TRANSITIONS[s.transition].name}`:`${i+1}. ${title}`,i);
+ }));
+ if(list.length)sel.value=String(Math.min(+old||0,list.length-1));
+}
 function direct(){
  const lines=$('script').value.split('\n').map(s=>s.trim()).filter(Boolean).slice(0,16),requested=Math.max(10,Math.min(90,+$('sec').value||30));hue=+$('pal').value;planError='';
  const pool=animationGroups['Субтитры'].filter(id=>T[id]),threads=pool.filter(id=>id.startsWith('subArc')),accentPool=animationGroups['Акцент текста'].filter(id=>T[id]),usedAccents=new Set(),counts={},reserved={};
@@ -171,7 +205,7 @@ function direct(){
   const isList=listItems.length>=2||plain.split(/[,;]+/).filter(x=>x.trim()).length>=3||/(?:^|\s)1[.)]\s.+(?:^|\s)2[.)]\s|перв(?:ый|ое|ая|ым).+втор(?:ой|ое|ая|ым)/i.test(plain);
   const audienceIndex=parts.findIndex((part,j)=>/[?？]/.test(part)||/(?:^|[^\p{L}])(?:напишите|расскажите|поделитесь|комментируйте|пишите|ответьте)(?=$|[^\p{L}])/iu.test(part)||(j===0&&/^(?:вы|вам|вас|ты|тебе|тебя|готовы|готов|готова)(?=$|[^\p{L}])/iu.test(part.replace(/[\[\]]/g,''))));
   const recommendation=directedScript===$('script').value?directedPlan[i]:null,hasSemantic=!!recommendation,hook=i===0&&(/[!！]/.test(plain)||/^(?:внимание|срочно|знаете ли|вы знали|представьте|секрет|главная ошибка)(?=$|[^\p{L}])/iu.test(plain));
-  if(!autoScenes[i])autoScenes[i]={};const auto=autoScenes[i],prev=autoScenes[i-1];if(auto.bg===undefined)auto.bg=pickDifferent(BG.map((_,n)=>n),prev?.bg);
+  const auto=autoScenes[i]??={};
   const infographic=infographicFor(line,recommendation);
   const old=auto.styles||[];auto.styles=parts.map((part,j)=>{
    if(j===0&&chosen&&(chosen!=='run'||tokens(part).length>=5)){if(chosen!=='subWord'){reserved[chosen]--;counts[chosen]=(counts[chosen]||0)+1;last=chosen}return chosen}
@@ -192,9 +226,9 @@ function direct(){
     pending.push(word.word);
    });flush();
   });auto.accentStyles=nextSaved;
-  return {type:outStyles[0],styles:outStyles,line,parts:outParts,list:[],head:plain,dark:true,background:bgs[i]??auto.bg,infographic};
+  return {type:outStyles[0],styles:outStyles,line,parts:outParts,list:[],head:plain,dark:true,infographic};
  });
- autoScenes.length=lines.length;const sel=$('sceneChoice'),old=sel.value;sel.replaceChildren(...lines.map((l,i)=>new Option(`${i+1}. ${l.replace(/[\[\]]/g,'').slice(0,50)}`,i)));if(+old<lines.length)sel.value=old||0;
+ autoScenes.length=lines.length;planBackgrounds();sceneOptions();
  if(planError){scenes=[];dur=requested;$('plan').textContent=planError;g.fillStyle='#fff';g.fillRect(0,0,W,H);return}
  // После озвучки привязываем графику к тем же меткам, по которым проигрывается речь.
  const signature=JSON.stringify(scenes.map(s=>s.parts)),voiced=!!voicePlan&&voicePlan.signature===signature;
@@ -210,8 +244,12 @@ function direct(){
   timeInfographic(s);t+=s.d;
  });
  dur=scenes.length?t:requested;
+ scenes.slice(0,-1).forEach((s,i)=>{
+  const length=TRANSITIONS[s.transition].seconds;
+  s.half=Math.min(length/2,s.d*.44,scenes[i+1].d*.44);
+ });
  const note=voiced?'':`До озвучки · примерный темп речи · ${dur.toFixed(1)} с\n`;
- $('plan').textContent=scenes.length?note+scenes.map(s=>`${s.a.toFixed(1)} с: ${s.styles.map(id=>animationNames[id]||id).join(' → ')} · ${BG[s.background][0]}`).join('\n'):'Введите сценарий, чтобы собрать видео.';
+ $('plan').textContent=scenes.length?note+scenes.map(s=>`${s.a.toFixed(1)} с · ${s.styles.map(id=>animationNames[id]||id).join(' → ')} · ${BG[s.background][0]}${s.transition?' → '+TRANSITIONS[s.transition].name:''}`).join('\n'):'Введите сценарий, чтобы собрать видео.';
  if(scenes.length)showPosition(+$('seek').value/1000*dur);else{g.fillStyle='#fff';g.fillRect(0,0,W,H)}
 }
 
@@ -219,9 +257,9 @@ function direct(){
 async function analyzeScript(){
  const url=$('worker').value.trim().replace(/\/+$/,''),script=$('script').value,lines=script.split('\n').map(x=>x.trim()).filter(Boolean).slice(0,16);if(!url||!lines.length)throw Error('Укажите адрес воркера и введите сценарий.');
  const ids=animationGroups['Субтитры'],descriptions={subWord:'Обычное слово за словом — основной выбор',run:'Бегущая строка только для сильного хука',subBall:'Кружок для вопроса зрителю',subBallUp:'Кружок вверх для вопроса или обращения к зрителю',subBallDown:'Кружок вниз для вопроса или обращения к зрителю',subArcRight:'Нить для перечисления',subArcLeft:'Нить для перечисления',subArcDown:'Нить вниз для последовательных этапов',subArcCircle:'Круговая нить для связанных пунктов'};
- const catalog={subtitles:ids.map(id=>({id,name:descriptions[id]||animationNames[id]})),infographics:sceneCharts.map(id=>({id,name:animationNames[id]})),backgrounds:[{id:'bg0',name:'Фон'}],transitions:[{id:'trleft',name:'Переход'}]},fragments=lines.map(captionParts);
+ const catalog={subtitles:ids.map(id=>({id,name:descriptions[id]||animationNames[id]})),infographics:sceneCharts.map(id=>({id,name:animationNames[id]})),backgrounds:[{id:'bg0',name:'Фон'}],transitions:transitionIds.map(id=>({id,name:TRANSITIONS[id].name}))},fragments=lines.map(captionParts);
  const response=await fetch(url+'/direct',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({scenes:lines,fragments,catalog})});const data=await response.json();if(!response.ok)throw Error(data.error||'HTTP '+response.status);if(script!==$('script').value)throw Error('Сценарий изменился во время анализа.');
- if(!Array.isArray(data.scenes))throw Error('Воркер не вернул план.');const plan=[];data.scenes.forEach(x=>{if(Number.isInteger(x.index)&&x.index>=0&&x.index<lines.length&&ids.includes(x.visual)&&Number.isInteger(x.fragment)&&x.fragment>=0&&x.fragment<fragments[x.index].length&&Number.isFinite(x.confidence)){plan[x.index]={visual:x.confidence>=.8?x.visual:'subWord',fragment:x.fragment,infographic:x.confidence>=.8&&typeof x.infographic==='string'?x.infographic:'',items:x.confidence>=.8&&Array.isArray(x.items)?x.items:[],accent:x.confidence>=.8&&typeof x.accent==='string'&&!/\s/.test(x.accent.trim())?x.accent.trim():''}}});
+ if(!Array.isArray(data.scenes))throw Error('Воркер не вернул план.');const plan=[];data.scenes.forEach(x=>{if(Number.isInteger(x.index)&&x.index>=0&&x.index<lines.length&&ids.includes(x.visual)&&Number.isInteger(x.fragment)&&x.fragment>=0&&x.fragment<fragments[x.index].length&&Number.isFinite(x.confidence)){plan[x.index]={transition:x.confidence>=.8&&transitionIds.includes(x.transition)?x.transition:null,visual:x.confidence>=.8?x.visual:'subWord',fragment:x.fragment,infographic:x.confidence>=.8&&typeof x.infographic==='string'?x.infographic:'',items:x.confidence>=.8&&Array.isArray(x.items)?x.items:[],accent:x.confidence>=.8&&typeof x.accent==='string'&&!/\s/.test(x.accent.trim())?x.accent.trim():''}}});
  if(!plan.some(Boolean))throw Error('Воркер не поддерживает анализ фрагментов: обновите worker.js в Cloudflare.');directedPlan=plan;directedScript=script;autoScenes=[];direct();return plan.filter(Boolean).length;
 }
 
@@ -388,24 +426,48 @@ function threadOffset(type,part,d,u){
 }
 function backgroundMotion(s,u){let x=0,y=0;for(let i=0;i<s.segments.length;i++){const part=s.segments[i];if(u<part.a)break;const rate=animationRate(part.type),offset=threadOffset(part.type,s.parts[i],part.d*rate,Math.min(part.d,Math.max(0,u-part.a))*rate);const parallax=.35/Math.max(1,(tokens(s.parts[i]).length-1)/2);x+=offset.x*parallax;y+=offset.y*parallax}const limit=longThread(s)?1.35:.65;return {x:Math.max(-W*limit,Math.min(W*limit,x)),y:Math.max(-H*limit,Math.min(H*limit,y))}}
 function longThread(s){return s.segments.some((segment,i)=>segment.type.startsWith('subArc')&&tokens(s.parts[i]).length>2)}
-function paint(cv,s,u){
- const c=cv.getContext('2d');c.save();
- if(s.white)fill(c,'#fff');else if(s.background!==undefined){
-  const threadScene=!s.preview&&s.segments?.some(segment=>segment.type.startsWith('subArc'));if(threadScene){const offset=backgroundMotion(s,u);c.save();c.translate(W/2-offset.x,H/2-offset.y);const scale=longThread(s)?3.8:2.6;c.scale(scale,scale);c.translate(-W/2,-H/2);BG[s.background][2](c,s.a+u);c.restore()}else BG[s.background][2](c,s.a+u);
+function paintBackground(c,s,u){
+ c.save();
+ if(s.white)fill(c,'#fff');
+ else if(s.background!==undefined){
+  if(!s.preview&&s.segments?.some(segment=>segment.type.startsWith('subArc'))){
+   const offset=backgroundMotion(s,u),scale=longThread(s)?3.8:2.6;
+   c.translate(W/2-offset.x,H/2-offset.y);c.scale(scale,scale);c.translate(-W/2,-H/2);
+  }
+  BG[s.background][2](c,s.a+u);
  }else bg(c,s.a+u,s.dark);
+ c.restore();
+ if(s.infographic){
+  c.save();fill(c,`rgba(3,8,14,${.3*chartLift(s,u)})`);c.restore();
+ }
+}
+function paintForeground(c,s,u){
+ c.save();
  const chart=s.preview?s.type:s.infographic?.id;
  if(sceneCharts.includes(chart)){
-  if(!s.preview){
-   fill(c,`rgba(3,8,14,${.3*chartLift(s,u)})`);
-   if(u>=s.infographic.start)T[chart](c,{...s,list:s.infographic.items},u);
-  }
+  if(!s.preview&&u>=s.infographic.start)T[chart](c,{...s,list:s.infographic.items},u);
  }else{
   const z=1+Math.min(.055,Math.max(0,u)*.012);c.translate(360,640);c.scale(z,z);c.translate(-360,-640);
  }
- if(s.preview){const sample=animationGroups['Субтитры'].includes(s.type)?{...s,line:s.line.toLocaleUpperCase('ru-RU')}:s;T[s.type](c,sample,Math.max(0,u))}else renderSceneText(c,s,Math.max(0,u));c.restore();
+ if(s.preview){
+  const sample=animationGroups['Субтитры'].includes(s.type)?{...s,line:s.line.toLocaleUpperCase('ru-RU')}:s;
+  T[s.type](c,sample,Math.max(0,u));
+ }else renderSceneText(c,s,Math.max(0,u));
+ c.restore();
 }
 function draw(t){
- if(!scenes.length)return;const i=Math.max(0,scenes.findLastIndex(s=>t>=s.a));g.clearRect(0,0,W,H);paint(A,scenes[i],t-scenes[i].a);g.drawImage(A,0,0);
+ if(!scenes.length)return;
+ const i=Math.max(0,scenes.findLastIndex(s=>t>=s.a)),s=scenes[i],u=t-s.a;
+ const cut=i>0&&u<scenes[i-1].half?i-1:i+1<scenes.length&&s.d-u<s.half?i:-1;
+ if(cut<0)paintBackground(g,s,u);
+ else{
+  // Два живых фона на общей шкале времени. Текст и данные рисуются ровно один раз.
+  const from=scenes[cut],to=scenes[cut+1],progress=.5+(t-to.a)/(2*from.half);
+  paintBackground(A.getContext('2d'),from,t-from.a);
+  paintBackground(B.getContext('2d'),to,t-to.a);
+  blendBackgrounds(g,from.transition,progress,from.half*2);
+ }
+ paintForeground(g,s,u);
 }
 
 const C=col,fill=(c,v)=>{c.fillStyle=v;c.fillRect(0,0,W,H)},dot=(c,x,y,r,v)=>{c.fillStyle=v;c.beginPath();c.arc(x,y,r,0,7);c.fill()};
@@ -458,15 +520,110 @@ const GROUPS=[['Градиенты',grad,'Аврора,Закат,Сливовы
 ['Полосы',bands,'Диагональные,Вертикальные,Горизонтальные,Лучи из центра,Кольца,Двойные диагонали,Ритмичные вертикали,Мягкие кольца'],
 ['Сетки точек',dots,'На весь экран,Пульсация,Лавовая лампа,Круговая волна,Диагональная волна,Дыхание,Искры,Мягкие облака'],
 ['Волны',waves,'Плавный океан,Вертикальный поток,Высокие волны,Перекрёстное течение,Частая рябь,Тихие дюны,Радиальные волны,Жидкие ленты']];
-const BG=GROUPS.flatMap(([,f,names])=>names.split(',').map((name,n)=>[name,1,(c,t)=>f(c,t,n)]));
+const BG=GROUPS.flatMap(([group,f,names])=>names.split(',').map((name,n)=>[name,1,(c,t)=>f(c,t,n),group]));
+
+// Длительность в секундах. Для мягких раскрытий поле задаёт порядок проявления фона.
+const TRANSITIONS={
+ trfade:  {group:'Свет',name:'Растворение',seconds:.82},
+ trfocus: {group:'Свет',name:'Смена фокуса',seconds:.94,blur:.98,zoom:.1},
+ trglow:  {group:'Свет',name:'Северное сияние',seconds:1.04,light:.32},
+ trdusk:  {group:'Свет',name:'Бархатная тень',seconds:.98,shade:.64,pull:.18},
+ trleft:  {group:'Камера',name:'Панорама',seconds:.92,x:-.23,blur:.28},
+ trup:    {group:'Камера',name:'Плавный подъём',seconds:.96,y:-.18,blur:.24},
+ trzoom:  {group:'Камера',name:'Погружение',seconds:.92,zoom:.96,blur:.54},
+ trorbit: {group:'Камера',name:'Орбита',seconds:1.08,turn:.24,x:.1,arc:.068},
+ triris:  {group:'Глубина',name:'Мягкий круг',seconds:1.02,zoom:.23,field:(x,y,r)=>r},
+ trinward:{group:'Глубина',name:'К центру',seconds:.98,pull:.34,field:(x,y,r)=>-r},
+ trtwins: {group:'Глубина',name:'Сближение',seconds:1.08,field:(x,y)=>Math.min(Math.hypot(x-.32,y+.94),Math.hypot(x+.32,y-.94))},
+ trbloom: {group:'Глубина',name:'Раскрытие',seconds:1.12,turn:.11,field:(x,y,r,a)=>r*(1+.29*Math.cos(5*a+.75*r))},
+ trtide:  {group:'Течение',name:'Прилив',seconds:1.04,y:-.055,field:(x,y)=>-y+.38*Math.sin(3*x+1.6*y)+.13*Math.sin(4*y-x)},
+ trmist:  {group:'Течение',name:'Облака',seconds:1.16,field:(x,y)=>.45*Math.sin(3*x+2*y)+.29*Math.sin(5*y-1.6*x)+.22*Math.cos(6*x-y)+.3*y},
+ trink:   {group:'Течение',name:'Чернила',seconds:1.12,field:(x,y)=>Math.hypot(x+.73,y+.8)+.22*Math.sin(4*y+2*x)+.13*Math.cos(5*x-3*y)},
+ trwhirl: {group:'Течение',name:'Водоворот',seconds:1.18,turn:-.17,field:(x,y,r,a)=>r+.65*Math.sin(2*a+4*r)*Math.min(1,r*2)}
+};
+const transitionIds=Object.keys(TRANSITIONS);
+const transitionLayer=mk(),maskCanvas=document.createElement('canvas'),focusCanvas=document.createElement('canvas');
+maskCanvas.width=144;maskCanvas.height=256;
+focusCanvas.width=180;focusCanvas.height=320;
+const maskContext=maskCanvas.getContext('2d'),maskPixels=maskContext.createImageData(144,256);
+const transitionFields=new Map();
+function softMask(effect,p,strength){
+ // Геометрия постоянна, каждый кадр обновляется только прозрачность маленькой маски.
+ let values=transitionFields.get(effect);
+ const {width:w,height:h}=maskCanvas;
+ if(!values){
+  values=new Float32Array(w*h);
+  let low=Infinity,high=-Infinity;
+  for(let j=0;j<h;j++)for(let i=0;i<w;i++){
+   const x=(2*i+1-w)/w,y=(2*j+1-h)/w;
+   const v=effect.field(x,y,Math.hypot(x,y),Math.atan2(y,x));
+   values[j*w+i]=v;low=Math.min(low,v);high=Math.max(high,v);
+  }
+  for(let i=0;i<values.length;i++)values[i]=(values[i]-low)/(high-low);
+  transitionFields.set(effect,values);
+ }
+ const pixels=maskPixels.data;
+ for(let i=0;i<values.length;i++){
+  const reveal=sm((p*1.48-values[i])/.48);
+  pixels[i*4+3]=255*(p+(reveal-p)*strength);
+ }
+ maskContext.putImageData(maskPixels,0,0);
+ return maskCanvas;
+}
+function cameraLayer(c,source,effect,travel,alpha){
+ c.save();c.globalAlpha=alpha;
+ const dx=W*(travel*(effect.x||0)+Math.sin(travel*Math.PI)*(effect.arc||0));
+ const dy=H*travel*(effect.y||0),angle=travel*(effect.turn||0);
+ const co=Math.cos(angle),si=Math.sin(angle);
+ // Запас масштаба по углам нужен и при повороте, и при сдвиге.
+ const coverX=co+(H*Math.abs(si)+2*Math.abs(dx*co+dy*si))/W;
+ const coverY=co+(W*Math.abs(si)+2*Math.abs(dy*co-dx*si))/H;
+ const scale=Math.max(coverX,coverY,1+Math.abs(travel)*(travel>0?effect.zoom||0:effect.pull||0));
+ c.translate(W/2+dx,H/2+dy);c.rotate(angle);c.scale(scale,scale);
+ c.drawImage(source,-W/2,-H/2);c.restore();
+}
+function transitionLight(c,p,amount){
+ for(const [x,y,shift] of [[-.24+1.48*p,.24+.26*p,32],[1.16-1.32*p,.86-.24*p,-34]]){
+  const light=c.createRadialGradient(W*x,H*y,0,W*x,H*y,610);
+  light.addColorStop(0,`hsla(${hue+shift},95%,72%,${amount})`);
+  light.addColorStop(1,`hsla(${hue+shift},90%,50%,0)`);
+  fill(c,light);
+ }
+}
+function blendBackgrounds(c,id,progress,seconds){
+ const effect=TRANSITIONS[id],p=sm(progress);
+ if(p<=0||p>=1){c.drawImage(p<=0?A:B,0,0);return}
+ // На очень коротких репликах уменьшаем размах камеры и интенсивность света.
+ const strength=Math.min(1,seconds/effect.seconds),pulse=4*p*(1-p)*strength;
+ c.save();
+ cameraLayer(c,A,effect,p*strength,1);
+ if(effect.field){
+  const layer=transitionLayer.getContext('2d');
+  layer.save();layer.clearRect(0,0,W,H);
+  cameraLayer(layer,B,effect,(p-1)*strength,1);
+  layer.globalCompositeOperation='destination-in';
+  layer.drawImage(softMask(effect,p,strength),0,0,W,H);layer.restore();
+  c.drawImage(transitionLayer,0,0);
+ }else cameraLayer(c,B,effect,(p-1)*strength,p);
+ if(effect.blur){
+  const f=focusCanvas.getContext('2d');
+  f.clearRect(0,0,180,320);f.filter='blur(3px)';
+  f.drawImage(c.canvas,0,0,180,320);
+  c.globalAlpha=effect.blur*pulse;c.drawImage(focusCanvas,9,16,162,288,0,0,W,H);c.globalAlpha=1;
+ }
+ if(effect.light)transitionLight(c,p,effect.light*pulse);
+ if(effect.shade)fill(c,col(62,4,effect.shade*pulse));
+ c.restore();
+}
 
 /* ваши режимы текста */
 const animationNames={};
 T.stackCards=(c,s,u)=>{for(let i=2;i>=0;i--)item(c,360+(i-1)*35,640+(i-1)*35,back((u-i*.12)/.65),1,0,c=>{c.fillStyle=i?col(55,25+i*5):col(90,62);c.beginPath();c.roundRect(-290,-145,580,290,30);c.fill()},(i-1)*.07);words(c,s.line,640,55,u,s.d,false)};
 T.countdown=(c,s,u)=>{item(c,360,470,back(u/.6),1,0,c=>{c.fillStyle=col(90,62);c.beginPath();c.arc(0,0,110,0,7);c.fill();label(c,String(Math.max(1,3-Math.floor(u))),0,5,120,col(90,10))});words(c,s.line,760,65,u,s.d,true)};
-Object.assign(animationNames,{run:'Бегущая строка',subArcRight:'Нить вправо',subArcLeft:'Нить влево',subArcCircle:'Нить по кругу',subArcDown:'Нить вниз',subPhrase:'Обычные фразы',subOne:'Одно слово',subBall:'Прыгающий кружок',subBallUp:'Кружок: лесенка вверх',subBallDown:'Кружок: лесенка вниз',swap:'Смена слов',cards:'Карточки',stackCards:'Стопка карточек',countdown:'Цифровой ритм',button:'Кнопка',object:'Изображение',reveal:'Появление бренда',cta:'Финал',words:'Слова лесенкой',trleft:'Сдвиг влево',trup:'Сдвиг вверх',trzoom:'Наезд',triris:'Круг'});
+Object.assign(animationNames,{run:'Бегущая строка',subArcRight:'Нить вправо',subArcLeft:'Нить влево',subArcCircle:'Нить по кругу',subArcDown:'Нить вниз',subPhrase:'Обычные фразы',subOne:'Одно слово',subBall:'Прыгающий кружок',subBallUp:'Кружок: лесенка вверх',subBallDown:'Кружок: лесенка вниз',swap:'Смена слов',cards:'Карточки',stackCards:'Стопка карточек',countdown:'Цифровой ритм',button:'Кнопка',object:'Изображение',reveal:'Появление бренда',cta:'Финал',words:'Слова лесенкой'});
+for(const id of transitionIds)animationNames[id]=TRANSITIONS[id].name;
 BG.forEach((b,i)=>animationNames['bg'+i]=b[0]);
-const animationGroups={'Фоны':[],'Субтитры':['run','subArcRight','subArcLeft','subArcCircle','subArcDown','subBall','subBallUp','subBallDown'],'Акцент текста':[],'Инфографика':['swap','cards','stackCards','countdown','button','object'],'Переходы':['trleft','trup','trzoom','triris'],'Бренд':['reveal','cta']};
+const animationGroups={'Фоны':[],'Субтитры':['run','subArcRight','subArcLeft','subArcCircle','subArcDown','subBall','subBallUp','subBallDown'],'Акцент текста':[],'Инфографика':['swap','cards','stackCards','countdown','button','object'],'Переходы':transitionIds,'Бренд':['reveal','cta']};
 (()=>{
 const split=s=>captionUnits(s.line.replace(/[\[\]]/g,'').trim().split(/\s+/).filter(Boolean)).map(unit=>unit.text);
 const inkOf=s=>s.dark?'#fff':'#111';
@@ -826,16 +983,40 @@ function previewSample(id){
  if(id==='object'&&!pics.length){const m=document.createElement('canvas');m.width=m.height=400;const c=m.getContext('2d');c.fillStyle=col(85,55);c.beginPath();c.roundRect(15,15,370,370,80);c.fill();c.fillStyle='#fff';c.font='bold 160px sans-serif';c.textAlign='center';c.fillText('✦',200,260);sample.pic=m}
  if(id.startsWith('ig')||id==='stackCards'){sample.head='Пример данных';sample.line='Пример данных';sample.list=['Пн 25%','Вт 45%','Ср 70%','Чт 90%'];sample.d=5}return sample;
 }
+// Контрастные пары в карточках показывают движение, даже если сценарий ещё пуст.
+function previewTransition(c,id,t){
+ const effect=TRANSITIONS[id],period=effect.seconds+.66;
+ const swap=Math.floor(t/period)%2,index=transitionIds.indexOf(id);
+ const pairs=[
+  [['#080b38','#3851ff'],['#42054d','#ff4b92']],
+  [['#280647','#9a52ff'],['#002954','#15d2d6']],
+  [['#051f40','#018cad'],['#142f14','#96dc32']],
+  [['#42112c','#ff8353'],['#130a48','#8454ff']]
+ ];
+ for(const [cv,side] of [[A,swap],[B,1-swap]]){
+  const ctx=cv.getContext('2d'),[dark,bright]=pairs[index%4][side];
+  ctx.save();
+  const x=W*((side ? .81 : .19)+.13*Math.sin(t*.72)),y=H*((side ? .73 : .27)+.14*Math.cos(t*.69));
+  const color=ctx.createRadialGradient(x,y,0,x,y,760);
+  color.addColorStop(0,bright);color.addColorStop(1,dark);fill(ctx,color);
+  ctx.globalCompositeOperation='screen';ctx.globalAlpha=.55;
+  BG[(side?[25,33,12,30]:[38,13,35,9])[index%4]][2](ctx,t);
+  ctx.restore();
+ }
+ blendBackgrounds(c,id,(t%period-.33)/effect.seconds,effect.seconds);
+}
 function renderPreview(id,t,sample){
  const c=previewSurface.getContext('2d');c.clearRect(0,0,W,H);
  if(kind(id)==='bg')BG[+id.slice(2)][2](c,t);
- else if(kind(id)==='tr'){const q=t%2.6,k=sm((q-1)/.6),mv=id.slice(2);paint(A,{...sample,line:'Первая [сцена]'},q);paint(B,{...sample,line:'Следующая [сцена]',dark:false},Math.max(0,q-1));
-  c.drawImage(A,0,0);if(mv==='left')c.drawImage(A,-k*W,0),c.drawImage(B,(1-k)*W,0);else if(mv==='up')c.drawImage(A,0,-k*H),c.drawImage(B,0,(1-k)*H);
-  else if(mv==='zoom'){c.save();c.translate(360,640);const z=k<.5?1+k:2-k;c.scale(z,z);c.drawImage(k<.5?A:B,-360,-640);c.restore()}
-  else{c.save();c.beginPath();c.arc(360,780,k*1400,0,7);c.clip();c.drawImage(B,0,0);c.restore()}}
- else paint(previewSurface,sample,t%sample.d);
+ else if(kind(id)==='tr')previewTransition(c,id,t);
+ else{paintBackground(c,sample,t%sample.d);paintForeground(c,sample,t%sample.d)}
 }
-function renderCard(card,id,t,sample){renderPreview(id,t,sample);const canvas=card.querySelector('canvas'),c=canvas.getContext('2d');c.clearRect(0,0,canvas.width,canvas.height);c.drawImage(previewSurface,0,0,canvas.width,canvas.height)}
+function renderCard(card,id,t,sample){
+ renderPreview(id,t,sample);
+ const canvas=card.querySelector('canvas'),c=canvas.getContext('2d');
+ if(kind(id)==='tr')c.imageSmoothingQuality='high';
+ c.clearRect(0,0,canvas.width,canvas.height);c.drawImage(previewSurface,0,0,canvas.width,canvas.height);
+}
 function stopPreview(){if(pvRaf)cancelAnimationFrame(pvRaf);pvRaf=0;if(activeCard){activeCard.querySelector('.card-hint').textContent='▶ Нажмите для просмотра';activeCard=null}}
 function preview(id,card){
  if(activeCard===card){stopPreview();return}
@@ -848,25 +1029,67 @@ function buttons(box,names,fn){$(box).replaceChildren(...names.map((n,i)=>{const
 function show(ids){
  stopPreview();if(previewObserver)previewObserver.disconnect();selected=null;
  const cards=ids.map(id=>{const b=document.createElement('button');b.type='button';b.className='preview-card';b.dataset.id=id;b.setAttribute('aria-pressed','false');
-  const canvas=document.createElement('canvas');canvas.width=144;canvas.height=256;canvas.setAttribute('aria-hidden','true');
-  const copy=document.createElement('span');copy.className='card-copy';const title=document.createElement('span');title.className='card-title';title.textContent=animationNames[id];const hint=document.createElement('span');hint.className='card-hint';hint.textContent='▶ Нажмите для просмотра';copy.append(title,hint);b.append(canvas,copy);b.onclick=()=>preview(id,b);return b});
+  const canvas=document.createElement('canvas'),scale=kind(id)==='tr'?2:1;
+  canvas.width=144*scale;canvas.height=256*scale;canvas.setAttribute('aria-hidden','true');
+  const copy=document.createElement('span');copy.className='card-copy';
+  const title=document.createElement('span');title.className='card-title';title.textContent=animationNames[id];
+  if(TRANSITIONS[id]){
+   const duration=document.createElement('span');duration.className='card-duration';
+   duration.textContent=TRANSITIONS[id].seconds.toLocaleString('ru-RU')+' с';title.append(duration);
+  }
+  const hint=document.createElement('span');hint.className='card-hint';hint.textContent='▶ Нажмите для просмотра';copy.append(title,hint);b.append(canvas,copy);b.onclick=()=>preview(id,b);return b});
  $('grid').replaceChildren(...cards);
  // Статичные кадры отрисовываем только для карточек рядом с областью просмотра.
- if(typeof IntersectionObserver==='function'){previewObserver=new IntersectionObserver(entries=>entries.forEach(entry=>{if(!entry.isIntersecting)return;const card=entry.target;previewObserver.unobserve(card);if(card!==activeCard)renderCard(card,card.dataset.id,1.3,previewSample(card.dataset.id))}),{rootMargin:'200px'});cards.forEach(card=>previewObserver.observe(card))}
- else cards.forEach(card=>renderCard(card,card.dataset.id,1.3,previewSample(card.dataset.id)));
+ const poster=(card,id)=>{
+  const effect=TRANSITIONS[id],phase=effect?.group==='Камера' ? .64 : effect?.group==='Свет' ? .4 : .5;
+  renderCard(card,id,effect ? .33+effect.seconds*phase : 1.3,previewSample(id));
+ };
+ if(typeof IntersectionObserver==='function'){previewObserver=new IntersectionObserver(entries=>entries.forEach(entry=>{if(!entry.isIntersecting)return;const card=entry.target;previewObserver.unobserve(card);if(card!==activeCard)poster(card,card.dataset.id)}),{rootMargin:'200px'});cards.forEach(card=>previewObserver.observe(card))}
+ else cards.forEach(card=>poster(card,card.dataset.id));
 }
 function category(name){
-  const bgGroup=i=>show([...Array(8).keys()].map(n=>'bg'+(i*8+n)));
-  $('groups').replaceChildren();if(name==='Фоны'){buttons('groups',GROUPS.map(g=>g[0]),(n,i)=>bgGroup(i));bgGroup(0)}else if(name==='Субтитры'){const names=Object.keys(subtitleGroups);buttons('groups',names,n=>show(subtitleGroups[n]));$('groups').children[0]?.classList.add('on');show(subtitleGroups[names[0]])}else show(animationGroups[name]);
+ const transitions=name==='Переходы';
+ $('grid').classList.toggle('transitions',transitions);
+ $('sceneChoice').dataset.mode=transitions?'transition':'scene';
+ $('sceneChoice').setAttribute('aria-label',transitions?'Переход между репликами':'Строка сценария');
+ $('choiceLabel').textContent=transitions?'Переход между репликами':'Применить к сцене';
+ $('apply').textContent=transitions?'Применить переход':'Применить выбранную анимацию';
+ $('reset').textContent=transitions?'Вернуть автоматический переход':'Сбросить этот тип настройки';
+ $('applyStatus').textContent='';
+ $('libraryHelp').textContent=transitions?'Нажмите на карточку, чтобы увидеть смену фонов. Для своего ролика выберите пару реплик под карточками. Текст и инфографика сохраняют свой ритм.':'Нажмите на карточку, чтобы запустить предпросмотр. Одновременно воспроизводится только одна анимация.';
+ sceneOptions();
+ const bgGroup=i=>show([...Array(8).keys()].map(n=>'bg'+(i*8+n)));
+ $('groups').replaceChildren();
+ if(name==='Фоны'){buttons('groups',GROUPS.map(g=>g[0]),(n,i)=>bgGroup(i));bgGroup(0)}
+ else if(name==='Субтитры'){const names=Object.keys(subtitleGroups);buttons('groups',names,n=>show(subtitleGroups[n]));$('groups').children[0]?.classList.add('on');show(subtitleGroups[names[0]])}
+ else if(transitions){
+  const names=['Все',...new Set(transitionIds.map(id=>TRANSITIONS[id].group))];
+  buttons('groups',names,(group,i)=>show(transitionIds.filter(id=>!i||TRANSITIONS[id].group===group)));
+  $('groups').children[0].classList.add('on');show(transitionIds);
+ }else show(animationGroups[name]);
 }
 buttons('cats',Object.keys(animationGroups),category);
 $('libraryTab').onclick=()=>{stop();$('editor').hidden=true;$('libraryPage').hidden=false;$('libraryTab').setAttribute('aria-current','page');$('editorTab').removeAttribute('aria-current');category('Фоны')};
 $('editorTab').onclick=()=>{stopPreview();if(previewObserver)previewObserver.disconnect();$('libraryPage').hidden=true;$('editor').hidden=false;$('editorTab').setAttribute('aria-current','page');$('libraryTab').removeAttribute('aria-current');draw(+$('seek').value/1000*dur)};
 function setChoice(value){
+  const i=+$('sceneChoice').value,between=$('sceneChoice').dataset.mode==='transition';
+  if(between){
+   if(!scenes[i+1]){$('applyStatus').textContent='Для перехода добавьте хотя бы две реплики в сценарий.';return}
+   if(value!==null&&!transitionIds.includes(selected)){$('applyStatus').textContent='Сначала выберите карточку перехода.';return}
+   trs[i]=value===null?undefined:selected;
+   if(value===null)delete autoScenes[i].transition;
+   direct();
+   $('applyStatus').textContent=`${i+1} → ${i+2} · ${value===null?'Автоматически · ':''}${TRANSITIONS[scenes[i].transition].name}`;
+   return;
+  }
   if(!selected){$('applyStatus').textContent='Сначала выберите карточку.';return}if(!scenes.length){$('applyStatus').textContent='Сначала добавьте сценарий в редакторе.';return}
-  const i=+$('sceneChoice').value,k=kind(selected),previousChoice=choices[i];if(value!==null&&selected==='run'&&tokens(captionParts(scenes[i].line)[0]||'').length<5){$('applyStatus').textContent='Для бегущей строки нужно не менее пяти слов в первом фрагменте.';return}
-  if(k==='bg')bgs[i]=value===null?undefined:+selected.slice(2);
-  else if(k==='tr'||!animationGroups['Субтитры'].includes(selected)){$('applyStatus').textContent='Сейчас в видео используются только фоны и анимации субтитров.';return}
+  const k=kind(selected),previousChoice=choices[i];if(value!==null&&selected==='run'&&tokens(captionParts(scenes[i].line)[0]||'').length<5){$('applyStatus').textContent='Для бегущей строки нужно не менее пяти слов в первом фрагменте.';return}
+  if(k==='bg'){
+   const bg=value===null?undefined:+selected.slice(2);
+   if(bg!==undefined&&(bg===bgs[i-1]||i+1<scenes.length&&bg===bgs[i+1])){$('applyStatus').textContent='Этот фон уже выбран у соседней реплики. Выберите другой для плавной смены.';return}
+   bgs[i]=bg;
+  }
+  else if(!animationGroups['Субтитры'].includes(selected)){$('applyStatus').textContent='Вручную можно выбрать фон, переход или анимацию субтитров.';return}
   else choices[i]=value===null?undefined:selected;
   direct();if(planError&&k==='type'){const error=planError;choices[i]=previousChoice;direct();$('applyStatus').textContent=error;return}$('applyStatus').textContent=value===null?'Сброшено.':`«${animationNames[selected]}» → сцена ${i+1}.`;
 }

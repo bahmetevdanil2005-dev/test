@@ -3,25 +3,69 @@ import { RoundedBoxGeometry } from 'https://unpkg.com/three@0.160.0/examples/jsm
 import { RoomEnvironment } from 'https://unpkg.com/three@0.160.0/examples/jsm/environments/RoomEnvironment.js';
 function paintScreen(c,canvas,kind,content,t,phone){
 const w=canvas.width,h=canvas.height;
-c.clearRect(0,0,w,h);c.save();c.beginPath();c.roundRect(0,0,w,h,phone?106:68);c.clip();c.fillStyle='#111827';c.fillRect(0,0,w,h);
-if(kind==='off'){c.restore();return;}
-const unit=w/760;c.save();c.scale(unit,unit);const W=760,H=h/unit;
-const rr=(x,y,w,h,r,f)=>{c.fillStyle=f;c.beginPath();c.roundRect(x,y,w,h,r);c.fill()};
-const tx=(s,x,y,size,color='#f4f6fb')=>{c.font='500 '+size+'px system-ui';c.fillStyle=color;c.textAlign='left';c.textBaseline='middle';c.fillText(s,x,y,650)};
-rr(0,0,W,H,0,'#101722');rr(0,0,W,phone?155:70,0,'#233650');tx(phone?'9:41':'●   ●   ●',40,45,24);
-const blue='#2aabee',prompt=kind==='prompt'||kind==='desktop';
-if(kind==='chat'||kind==='reply'||prompt||kind==='search'||kind==='browser'||kind==='desktop'){
-rr(0,phone?155:70,W,80,0,'#1d2b40');rr(36,phone?176:90,40,40,20,prompt?'#18a785':blue);
-tx(prompt?'Ассистент':kind==='search'||kind==='browser'?'Поиск':'Telegram',94,phone?197:111,27);
-if(!prompt&&kind!=='search'&&kind!=='browser'){c.fillStyle='#fff';c.beginPath();let y=phone?176:90;c.moveTo(44,y+19);c.lineTo(68,y+10);c.lineTo(62,y+32);c.lineTo(55,y+25);c.lineTo(51,y+29);c.lineTo(51,y+23);c.closePath();c.fill()}
-const by=phone?H-180:H-105;rr(25,by,710,82,35,'#25364c');
-const val=content|| (prompt?'Введите запрос…':'Сообщение…');tx(val.slice(0,Math.max(0,Math.floor((t-.35)*15))),50,by+41,25);
-rr(654,by+12,55,55,28,blue);tx('↑',674,by+39,30);
+c.clearRect(0,0,w,h);c.save();c.beginPath();c.roundRect(0,0,w,h,phone?106:68);c.clip();c.fillStyle='#080d17';c.fillRect(0,0,w,h);
+if(kind==='off'){c.restore();return}
+const unit=w/760;c.scale(unit,unit);const W=760,H=h/unit,blue='#2481cc',green='#60d88b';
+const rr=(x,y,w,h,r,f)=>{if(w<=0||h<=0)return;c.fillStyle=f;c.beginPath();c.roundRect(x,y,w,h,r);c.fill()};
+const tx=(s,x,y,size,color='#f5f8ff',weight=500,max=650)=>{c.font=weight+' '+size+'px system-ui';c.fillStyle=color;c.textAlign='left';c.textBaseline='middle';c.fillText(String(s),x,y,max)};
+const ln=(x,y,w,h=7,color='#42516a')=>rr(x,y,w,h,h/2,color);
+const circle=(x,y,r,f)=>{c.fillStyle=f;c.beginPath();c.arc(x,y,r,0,Math.PI*2);c.fill()};
+const title=phone?174:74;
+if(phone){rr(0,0,W,150,0,'#1b2e45');tx('9:41',43,56,28,'#fff',700);tx('●  ▰',647,56,24);rr(265,18,230,65,33,'#030507')}
+else{rr(0,0,W,75,0,'#212b3c');['#ff6a5d','#f4bd4f','#55cb70'].forEach((v,i)=>circle(38+i*28,38,9,v));rr(171,16,430,43,17,'#121b2a');tx(kind==='browser'?'Поиск в интернете':'Рабочее пространство',190,37,19,'#9bacc3')}
+const cursor=(x,y)=>{c.save();c.translate(x,y);c.shadowColor='#0009';c.shadowBlur=6;c.beginPath();c.moveTo(0,0);c.lineTo(0,40);c.lineTo(11,29);c.lineTo(19,46);c.lineTo(26,42);c.lineTo(18,25);c.lineTo(35,25);c.closePath();c.fillStyle='#fff';c.fill();c.strokeStyle='#101722';c.lineWidth=2;c.stroke();c.restore()};
+const telegramIcon=(x,y)=>{circle(x,y,28,blue);c.fillStyle='#fff';c.beginPath();c.moveTo(x-17,y);c.lineTo(x+17,y-14);c.lineTo(x+10,y+17);c.lineTo(x-1,y+7);c.lineTo(x-7,y+13);c.lineTo(x-7,y+3);c.closePath();c.fill()};
+const sample=content||'';
+const typed=(v,start=.5,speed=16)=>v.slice(0,Math.max(0,Math.floor((t-start)*speed)));
+const footer=H-(phone?170:105);
+if(['chat','reply','prompt','desktop'].includes(kind)){
+ const ai=kind==='prompt'||kind==='desktop';
+ rr(0,title,W,94,0,'#1d2b3f');
+ if(ai){circle(65,title+47,27,'#17a986');tx('✦',52,title+49,32)}
+ else telegramIcon(65,title+47);
+ tx(ai?'AI Ассистент':'Сообщения',110,title+34,29,'#fff',650);
+ tx(ai?'Новый диалог':'в сети',110,title+65,20,'#9fb5cb');
+ tx('⋯',690,title+47,32);
+ if(kind==='reply'){rr(38,title+142,445,90,25,'#253950');tx('Новое сообщение',65,title+186,24);if(t>1){rr(490,title+270,225,78,32,'#267ea8');for(let i=0;i<3;i++)circle(545+i*50,title+309+4*Math.sin(t*5-i),6,'#fff')}}
+ if(ai){tx('Чем я могу помочь?',58,title+164,phone?36:28,'#f3f6fc',650);tx('Опишите задачу в поле ниже',58,title+210,22,'#95a8bd')}
+ if(kind==='chat'&&sample&&t>1+sample.length/16){rr(152,title+155,560,94,28,'#2682b0');tx(sample,180,title+202,24,'#fff',500,500);tx('✓✓',661,title+224,17,'#d9f1ff')}
+ rr(20,footer,720,92,42,'#26384d');tx(sample?typed(sample):ai?'Введите запрос…':'Сообщение…',47,footer+46,25,sample?'#fff':'#9dafc2',500,560);
+ circle(681,footer+46,31,ai?'#18a986':blue);tx('↑',671,footer+45,34,'#fff',700);
+ if(phone)rr(270,H-33,220,8,4,'#e0e8ef');
+}else if(kind==='search'||kind==='browser'){
+ tx('Поиск',55,title+70,34,'#f8faff',650);rr(38,title+120,684,82,42,'#27384c');tx('⌕',58,title+161,37,'#a9bad0');
+ tx(sample?typed(sample):'Введите запрос…',112,title+161,25,sample?'#fff':'#9fb0c4');
+ for(let i=0;i<(phone?3:2);i++){let y=title+260+i*150;tx(['Страница','Материал','Сервис'][i],58,y,24,'#8dc6f9');ln(58,y+30,400,8);ln(58,y+51,550-i*44,6,'#34445a')}
+ if(!phone)cursor(610,footer-60);
+}else if(kind==='notify'){
+ const q=Math.min(1,Math.max(0,(t-.3)*2));let y=title+90+90*(1-q);
+ rr(35,y,690,195,34,'#dce8f4');telegramIcon(95,y+62);tx('Telegram',145,y+49,26,'#18273a',650);tx('сейчас',555,y+49,20,'#657c93');tx('Новое уведомление',65,y+112,27,'#243246');
+}else if(kind==='profile'){
+ circle(380,title+205,100,blue);circle(380,title+183,33,'#d3e2ef');rr(320,title+224,120,54,30,'#d3e2ef');tx('Профиль',310,title+340,36,'#fff',700);
+ rr(100,title+415,560,75,38,blue);tx('Открыть профиль',247,title+452,25,'#fff',650);
+ for(let i=0;i<3;i++){let x=74+i*218;rr(x,title+555,190,150,20,['#425f7b','#4a607d','#34516c'][i])}
 }else if(kind==='feed'||kind==='video'){
-for(let i=0;i<3;i++){let y=190+i*370-(t*32%180);rr(25,y,710,330,25,'#25354a');rr(55,y+25,55,55,28,blue);rr(130,y+36,210,12,6,'#7c92aa');rr(55,y+105,650,180,18,'#41576d')}
-}else {rr(45,180,670,phone?430:250,30,'#26384d');tx(kind==='notify'?'Уведомление':kind==='upload'?'Загрузка файла':kind==='settings'?'Настройки':kind==='card'?'Оплата':'Рабочее пространство',80,240,34);
-for(let i=0;i<4;i++)rr(80,300+i*58,470-i*42,13,6,'#60748a')}
-c.restore();c.restore();
+ if(kind==='video'){let gr=c.createLinearGradient(0,title,0,H);gr.addColorStop(0,'#1a4c73');gr.addColorStop(.55,'#1f385e');gr.addColorStop(1,'#0b1020');c.fillStyle=gr;c.fillRect(0,title,W,H-title);circle(380,H*.48,60,'#ffffff50');tx('▶',365,H*.48,42);tx('Видео',55,H-180,26)}
+ else{c.save();c.beginPath();c.rect(0,title,W,H-title);c.clip();c.translate(0,-Math.min(260,Math.max(0,t-.7)*80));for(let i=0;i<3;i++){let y=title+30+i*485;rr(25,y,710,455,25,'#1c2a3d');circle(78,y+58,30,blue);tx('Публикация',125,y+52,24);rr(50,y+110,660,245,18,['#365f7d','#546e80','#335568'][i]);tx('♡     ◇     ↗',55,y+398,35,'#c7d7e8')}c.restore()}
+}else if(kind==='card'){
+ tx('Способ оплаты',55,title+70,32,'#fff',650);let gr=c.createLinearGradient(40,title+130,700,title+470);gr.addColorStop(0,'#324f82');gr.addColorStop(.55,'#27365d');gr.addColorStop(1,'#111a30');rr(40,title+130,680,360,35,gr);
+ rr(90,title+205,70,50,10,'#c4b995');tx('••••  ••••  ••••  ••••',95,title+370,31);tx('Карта',95,title+440,22,'#c9d8e9');
+ rr(42,title+570,675,80,40,blue);tx(t>2?'Готово':'Оплатить',305,title+610,27,'#fff',650);
+}else if(kind==='upload'){
+ tx('Файлы',55,title+70,32,'#fff',650);rr(35,title+130,690,265,30,'#233348');tx('↑',340,title+208,60,'#72bdf8');tx('Загрузка файла',235,title+280,27);rr(75,title+470,610,18,9,'#35465b');rr(75,title+470,610*Math.min(1,Math.max(0,(t-.4)/2.4)),18,9,blue);
+}else if(kind==='calendar'){
+ tx('Календарь',55,title+70,32,'#fff',650);['ПН','ВТ','СР','ЧТ','ПТ','СБ','ВС'].forEach((v,i)=>tx(v,58+i*100,title+150,18,'#95a8bd'));
+ for(let i=0;i<28;i++){let x=72+i%7*100,y=title+220+Math.floor(i/7)*90;if(i===16&&t>1)circle(x+10,y,33,blue);tx(String(i+1),x,y,25)} 
+}else if(kind==='settings'){
+ tx('Настройки',55,title+70,32,'#fff',650);for(let i=0;i<4;i++){let y=title+140+i*115;rr(32,y,695,92,20,'#25354a');circle(82,y+46,22,['#61c69a','#78b8f5','#d88bab','#e4ba70'][i]);tx(['Уведомления','Экран','Приложения','Конфиденциальность'][i],125,y+46,24);rr(617,y+28,76,38,20,i===1&&t>1?green:'#62758a');circle(i===1&&t>1?675:635,y+47,16,'#fff')}
+}else if(kind==='dashboard'){
+ for(let i=0;i<3;i++){let x=30+i*235;rr(x,title+50,210,125,16,'#22334a');tx(['Обзор','Активность','Проекты'][i],x+20,title+78,19,'#adbdcf');ln(x+20,title+111,90,9,'#75b9ee')}
+ for(let i=0;i<8;i++){let bh=50+40*(i%3);rr(65+i*80,H-60-bh,39,bh,7,'#4289c0')}
+}else{
+ tx('Документ',48,title+43,23,'#d8e5f3');for(let i=0;i<7;i++)ln(55,title+88+i*37,Math.min(560,130+i*48)*Math.min(1,Math.max(0,(t-i*.18)*3)),7,'#8ca1b7');
+ if(sample)tx(typed(sample),55,H-50,22);
+}
+c.restore();
 }
 function createphone(){
 /* ═══════════════════════════ SCENE ═══════════════════════════ */
@@ -35,7 +79,7 @@ const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserv
 renderer.setSize(720, 1280);
 renderer.setPixelRatio(1);
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 1.0;
+renderer.toneMappingExposure = 1.23;
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 
 
@@ -47,6 +91,8 @@ scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
 const keyLight = new THREE.DirectionalLight(0xffffff, 2.3);
 keyLight.position.set(10, 16, 12);
 scene.add(keyLight);
+const studioFill = new THREE.HemisphereLight(0xe4f0ff, 0x7d8ba5, 1.65);scene.add(studioFill);
+const frontal = new THREE.DirectionalLight(0xffffff,1.8);frontal.position.set(3,8,28);scene.add(frontal);
 
 const rimLight = new THREE.DirectionalLight(0x7aa8ff, 1.6);
 rimLight.position.set(-14, 8, -12);
@@ -616,7 +662,7 @@ function makeDisplayTexture() {
 const TITANIUM_COLOR = 0x9a9a9e;
 
 const bodyMat = new THREE.MeshPhysicalMaterial({
-  color: TITANIUM_COLOR, metalness: 1.0, roughness: 0.24,
+  color: TITANIUM_COLOR, metalness: 0.65, roughness: 0.38,
   clearcoat: 0.55, clearcoatRoughness: 0.12, envMapIntensity: 1.5,
 });
 const backMat = new THREE.MeshPhysicalMaterial({
@@ -925,7 +971,13 @@ shadowPlane.position.y = -9.5;
 scene.add(shadowPlane);
 
 
-return {canvas:renderer.domElement,draw(t,kind,content){paintScreen(displayCtx,displayCanvas,kind,content,t,true);displayTex.needsUpdate=true;phoneGroup.position.y=Math.sin(t*.85)*.28;phoneGroup.rotation.z=Math.sin(t*.65)*.014;phoneGroup.rotation.y=.18*Math.sin(t*.46);camera.position.set(6+Math.sin(t*.35)*2,3,33);camera.lookAt(0,0,0);renderer.render(scene,camera)}};
+return {canvas:renderer.domElement,draw(t,kind,content,variant){paintScreen(displayCtx,displayCanvas,kind,content,t,true);displayTex.needsUpdate=true;const eased=x=>{x=Math.max(0,Math.min(1,x));return x*x*(3-2*x)};
+const entry=eased(t/1.35),settle=eased(t/2.1),mode=variant%4;
+phoneGroup.position.set(0,mode===0?-14*(1-entry)+Math.sin(t*.8)*.16:Math.sin(t*.6)*.12,0);
+phoneGroup.rotation.x=mode===2?.18*(1-settle):.04*Math.sin(t*.5);
+phoneGroup.rotation.y=mode===1?(Math.PI*2*(1-settle)+.12*Math.sin(t*.5)):mode===2?-.48*(1-settle)+.1:mode===3?.48*(1-settle)-.08:.08*Math.sin(t*.4);
+phoneGroup.rotation.z=mode===3?.18*(1-settle):.012*Math.sin(t*.5);
+camera.position.set(mode===2?4:mode===3?-4:1.5,2.4,34);camera.lookAt(0,0,0);renderer.render(scene,camera)}};
 }
 function createlaptop(){
 /* ═══════════════════════════ SCENE ═══════════════════════════ */
@@ -939,7 +991,7 @@ const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserv
 renderer.setSize(720, 1280);
 renderer.setPixelRatio(1);
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 1.0;
+renderer.toneMappingExposure = 1.23;
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 
 
@@ -951,6 +1003,8 @@ scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
 const keyLight = new THREE.DirectionalLight(0xffffff, 2.4);
 keyLight.position.set(10, 18, 12);
 scene.add(keyLight);
+const studioFill = new THREE.HemisphereLight(0xe4f0ff, 0x7d8ba5, 1.65);scene.add(studioFill);
+const frontal = new THREE.DirectionalLight(0xffffff,1.8);frontal.position.set(3,8,28);scene.add(frontal);
 
 const rimLight = new THREE.DirectionalLight(0x88b4ff, 1.8);
 rimLight.position.set(-16, 10, -12);
@@ -1249,7 +1303,7 @@ function makeDisplayTexture() {
 
 /* ═════════════════════════ МАТЕРИАЛЫ ═══════════════════════ */
 const aluminumMat = new THREE.MeshPhysicalMaterial({
-  color: 0x8a8a90, metalness: 1.0, roughness: 0.28,
+  color: 0x8a8a90, metalness: 0.68, roughness: 0.39,
   clearcoat: 0.45, clearcoatRoughness: 0.15, envMapIntensity: 1.35,
 });
 const keyMat = new THREE.MeshPhysicalMaterial({
@@ -1499,6 +1553,12 @@ shadowPlane.position.y = -2.2;
 scene.add(shadowPlane);
 
 
-return {canvas:renderer.domElement,draw(t,kind,content){paintScreen(displayCtx,displayCanvas,kind,content,t,false);displayTex.needsUpdate=true;let q=Math.min(1,Math.max(0,t/1.5));hinge.rotation.x=-Math.PI*.61*(q*q*(3-2*q));screenLight.intensity=q*1.6;laptopGroup.position.y=Math.sin(t*.85)*.14+.55;laptopGroup.rotation.y=.13*Math.sin(t*.4);camera.position.set(11+Math.sin(t*.32)*1.5,12,43);camera.lookAt(0,1.4,.5);renderer.render(scene,camera)}};
+return {canvas:renderer.domElement,draw(t,kind,content,variant){paintScreen(displayCtx,displayCanvas,kind,content,t,false);displayTex.needsUpdate=true;let q=Math.min(1,Math.max(0,t/1.5));q=q*q*(3-2*q);const mode=variant%4;
+hinge.rotation.x=-Math.PI*.61*q;screenLight.intensity=q*.8;
+laptopGroup.position.set(0,mode===0?-7*(1-q)+.55:.55+Math.sin(t*.75)*.1,0);
+laptopGroup.rotation.y=mode===1?Math.PI*2*(1-q):mode===2?-.45*(1-q):mode===3?.5*(1-q):.06*Math.sin(t*.45);
+laptopGroup.rotation.z=mode===3?.14*(1-q):0;
+camera.position.set(mode===2?14:mode===3?-10:8,11,45);camera.lookAt(0,1.4,.5);renderer.render(scene,camera)}};
 }
-let phone,laptop;export function renderDevice(device,t,kind,content){const item=device==='Телефон'?(phone??=createphone()):(laptop??=createlaptop());item.draw(t,kind,content);return item.canvas}
+let phone,laptop;export function renderDevice(device,t,kind,content,variant=0){const item=device==='Телефон'?(phone??=createphone()):(laptop??=createlaptop());item.draw(t,kind,content,variant);return item.canvas}
+

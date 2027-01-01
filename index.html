@@ -29,6 +29,9 @@ canvas{width:100%;max-height:82vh;object-fit:contain;border-radius:14px;backgrou
 .materials .materialAuto{display:flex;align-items:center;gap:8px;margin:0}
 .materialAuto input{width:auto;margin:0;accent-color:var(--acc)}
 .materials details{margin-top:14px}
+#pairControls{border:1px solid var(--line);border-radius:12px;padding:0 12px 12px;margin:12px 0;background:var(--card)}
+#pairControls label{display:block;margin:10px 0 0;font-weight:700;font-size:13px}
+#pairControls select{margin:4px 0 0}
 #materialList{max-height:350px;overflow:auto;scrollbar-gutter:stable}
 .materialRow{display:flex;align-items:center;gap:12px;padding:12px 0;border-top:1px solid var(--line);overflow-wrap:anywhere}
 .materialRow .materialThumbs img{width:44px;height:44px;margin:6px 6px 0 0}
@@ -54,9 +57,9 @@ canvas{width:100%;max-height:82vh;object-fit:contain;border-radius:14px;backgrou
 <section class="materials">
 <h2>Материалы</h2>
 <label class="materialAuto"><input id="autoMaterials" type="checkbox" checked> Автопоиск фото людей и логотипов компаний</label>
-<p>При сборке и запуске редактор отправляет найденные имена и названия в Wikidata и загружает файлы с Wikimedia Commons. В кадре материал виден только во время упоминания.</p>
+<p>При сборке и запуске редактор отправляет найденные имена и названия в Wikidata и загружает файлы с Wikimedia Commons. Материалы появляются чуть раньше названия и задерживаются после него. Для двух имён в одной реплике можно выбрать общий кадр.</p>
 <button id="materialFind" type="button">Подобрать материалы</button>
-<p id="materialStatus" role="status"></p><div id="materialList"></div>
+<p id="materialStatus" role="status"></p><div id="pairControls" hidden></div><div id="materialList"></div>
 <button id="materialSources" type="button" hidden>Скачать источники и лицензии</button>
 <details><summary>Добавить по выделенному тексту</summary>
 <p>Выделите имя или название в сценарии и выберите тип материала. Можно загрузить от одного до четырёх изображений.</p>
@@ -271,7 +274,7 @@ function direct(){
    const segment=makeSegment(id,s.parts[i],s.d,voice,i===s.styles.length-1);
    s.d+=segment.d;return segment;
   });
-  timeInfographic(s);timeIcons(s,sceneIndex);timeMaterials(s);t+=s.d;
+  timeInfographic(s);timeIcons(s,sceneIndex);timeMaterials(s);planMaterialTrack(s);t+=s.d;
  });
  dur=scenes.length?t:requested;
  scenes.slice(0,-1).forEach((s,i)=>{
@@ -416,6 +419,7 @@ function captionParts(line){const list=tokens(line),units=captionUnits(list.map(
 function activeSegment(s,u){const index=Math.max(0,s.segments.findLastIndex(segment=>u>=segment.a));return {index,segment:s.segments[index]}}
 function renderSceneText(c,s,u,layout){
  const {index,segment}=activeSegment(s,u),local=Math.max(0,Math.min(segment.d-.001,u-segment.a)),part=s.parts[index].toLocaleUpperCase('ru-RU').replace(/[\[\]]/g,'');
+ if(u>=segment.a+segment.d)return;
  const isAccent=animationGroups['Акцент текста'].includes(segment.type);c.save();
  if(!isAccent&&segment.type!=='subWord')c.globalAlpha*=sm(local/.12)*sm((segment.d-local)/.12);
  if(s.infographic||layout.lift>0){
@@ -462,7 +466,7 @@ function backgroundMotion(c,s,u){
   if(u<seg.a)break;
   if(!travelCaption(seg.type))continue;
   const rate=animationRate(seg.type);
-  const compact=s.infographic||s.materials?.some(m=>m.end>seg.a&&m.start<seg.a+seg.d&&availableMaterial(m));
+  const compact=s.infographic||s.shots?.some(m=>m.end>seg.a&&m.start<seg.a+seg.d&&availableMaterial(m));
   track({type:seg.type,d:seg.d*rate,infographic:compact,line:s.parts[i].toLocaleUpperCase('ru-RU')},Math.min(seg.d,u-seg.a)*rate);
  }
  return {x,y};
@@ -1199,6 +1203,8 @@ const knownSubjects=[
  ['Q21708200','OpenAI','Open AI','Опенай'],
  ['Q5281','Яндекс','Яндекса','Яндексе','Яндексу','Яндексом','Yandex'],
  ['Q205012','Сбербанк','Сбербанка','Сбербанке','Сбер'],
+ ['Q483915','Nike','Найк','Найки','Найка','Найком','Найке'],
+ ['Q3895','Adidas','Адидас','Адидаса','Адидасом','Адидасе','Adidas AG'],
  ['Q2283','Microsoft','Майкрософт']
 ];
 const subjects=new Map(),overrideSubjects=new Map();
@@ -1257,6 +1263,94 @@ function mentions(s){
   return true;
  }).sort((a,b)=>a.i-b.i);
 }
+// Исходные упоминания остаются привязаны к словам. Для показа строим отдельную дорожку.
+const pairModes=new Map();
+function pairCandidates(s){
+ const items=s.materials.filter(m=>!m.slide&&availableMaterial(m));
+ if(s.materials.some(m=>m.slide&&availableMaterial(m)))return [];
+ const pairs=[],seen=new Set(),words=tokens(s.line);
+ for(let i=0;i<items.length-1;i++){
+  const a=items[i],b=items[i+1];
+  if(a.key===b.key)continue;
+  const tag=JSON.stringify([a.key,b.key].sort());
+  if(seen.has(tag))continue;
+  const between=words.slice(a.i+a.n,b.i).map(v=>iconToken(v.word)).join(' ');
+  const nearby=!/[.!?…][»"”)]*$/.test(words[a.i+a.n-1].word)&&
+   /^(?:и|с|или|либо|против|vs|versus|and|и еще|вместе с|в сравнении с|по сравнению с)?$/iu.test(between);
+  const automatic=nearby&&a.ref.kind===b.ref.kind;
+  const id=JSON.stringify([scenes.indexOf(s),s.line,a.i,b.i]);
+  pairs.push({a,b,id,automatic,mode:pairModes.get(id)||'auto'});
+  seen.add(tag);
+ }
+ return pairs;
+}
+function planMaterialTrack(s){
+ const available=s.materials.filter(availableMaterial),slide=available.find(m=>m.slide);
+ s.shots=[];
+ if(!available.length)return;
+ if(slide){
+  s.d=Math.max(1.7,s.d);s.shots=[{...slide,end:s.d}];return;
+ }
+ const used=new Set(),paired=new Map(),options=pairCandidates(s);
+ // Ручной выбор важнее автоматического. Повторное упоминание остаётся самостоятельным.
+ for(const option of options.filter(v=>v.mode!=='auto')){used.add(option.a);used.add(option.b)}
+ for(const {a,b,mode,automatic} of options){
+  if(mode==='separate'||mode==='auto'&&(!automatic||used.has(a)||used.has(b)))continue;
+  if(paired.has(a)||paired.has(b))continue;
+  paired.set(a,{a,b,mode});paired.set(b,null);used.add(a);used.add(b);
+ }
+ const queue=[];
+ for(const m of available){
+  if(!paired.has(m)){queue.push(m);continue}
+  const pair=paired.get(m);if(!pair)continue;
+  const {a,b,mode}=pair;
+  const first={...a,pair:[a,b],end:b.end};
+  if(mode==='intro'){
+   first.end=a.end;
+   queue.push(first,a,b);
+  }else queue.push(first);
+ }
+ let cursor=0;
+ queue.forEach((m,i)=>{
+  const next=queue[i+1],start=Math.max(cursor,m.start-.36,0);
+  const ideal=Math.max(start+(m.pair?2.16:1.75),m.end+.73);
+  // Между близкими упоминаниями делим свободный промежуток, сохраняя читаемую выдержку.
+  const limit=next?Math.max(start+(m.pair?1.68:1.36),Math.min(next.start,(m.end+next.start)/2)):Infinity;
+  const end=Math.min(ideal,limit);
+  s.shots.push({...m,start,end});
+  cursor=end;
+ });
+ s.d=Math.max(s.d,cursor);
+}
+function shotFor(s,m){
+ return s.shots?.find(v=>v.pair?v.pair.includes(m):v.key===m.key&&v.i===m.i);
+}
+function renderPairControls(){
+ const box=$('pairControls');box.replaceChildren();
+ scenes.forEach((s,i)=>{
+  for(const {id,a,b,mode,automatic} of pairCandidates(s)){
+   const wrap=document.createElement('div'),label=document.createElement('label'),select=document.createElement('select');
+   label.textContent=(i+1)+'. '+a.ref.name+' + '+b.ref.name;
+   select.append(new Option(automatic?'Авто · вместе':'Авто · по очереди','auto'),
+    new Option('Вместе','together'),new Option('Вместе, затем по одному','intro'),new Option('По очереди','separate'));
+   select.value=mode;
+   select.onchange=()=>{
+    stop();
+    if(select.value==='auto')pairModes.delete(id);
+    else{
+     for(const other of pairCandidates(s))if(other.a===b||other.b===a)pairModes.delete(other.id);
+     pairModes.set(id,select.value);
+    }
+    direct();updateMaterials();
+    const scene=scenes[i],m=scene.materials.find(v=>v.i===a.i),shot=shotFor(scene,m);
+    if(shot)showPosition(scene.a+(shot.start+shot.end)/2);
+   };
+   label.append(select);wrap.append(label);box.append(wrap);
+  }
+ });
+ box.hidden=!box.childElementCount;
+}
+
 function timeMaterials(s){
  const stamps=[];
  for(const seg of s.segments)for(const cue of seg.cues)for(let j=cue.start;j<=cue.end;j++){
@@ -1274,8 +1368,9 @@ const materialAssets=new Map();
 let materialTask=null,materialRevision=0;
 function resetMaterials(keep=false){
  materialRevision++;materialTask?.controller.abort();materialTask=null;
- if(!keep){slidePhotos.clear();photoOverrides.clear();overrideSubjects.clear();materialAssets.clear()}
+ if(!keep){pairModes.clear();slidePhotos.clear();photoOverrides.clear();overrideSubjects.clear();materialAssets.clear()}
  else for(const [key,value] of materialAssets)if(!value.image)materialAssets.delete(key);
+ $('pairControls').hidden=true;$('pairControls').replaceChildren();
  $('materialList').replaceChildren();$('materialStatus').textContent='';
  $('materialSources').hidden=true;$('materialFind').disabled=false;
 }
@@ -1341,10 +1436,14 @@ async function fetchMaterial(ref,signal){
 }
 function materialEntries(){
  const found=new Map();
- for(const s of scenes)for(const m of s.materials||[])if(!m.slide&&!found.has(m.key))found.set(m.key,{...m,at:s.a+(m.start+m.end)/2});
+ for(const s of scenes)for(const m of s.materials||[])if(!m.slide&&!found.has(m.key)){
+  const shot=shotFor(s,m)||m;
+  found.set(m.key,{...m,at:s.a+(shot.start+shot.end)/2});
+ }
  return [...found.values()];
 }
 function updateMaterials(){
+ renderPairControls();
  const entries=materialEntries(),box=$('materialList'),scroll=box.scrollTop;box.replaceChildren();
  let count=0,errors=0;
  for(const {ref,key,at} of entries){
@@ -1372,7 +1471,7 @@ function updateMaterials(){
   }
   if(asset.image){
    action('К кадру',()=>showPosition(materialEntries().find(m=>m.key===key)?.at??at));
-   action(asset.off?'Включить':'Убрать',()=>{asset.off=!asset.off;updateMaterials();draw(currentTime)});
+   action(asset.off?'Включить':'Убрать',()=>{asset.off=!asset.off;direct();updateMaterials();draw(currentTime)});
   }
   action(asset.image?'Заменить':'Выбрать файл',()=>{
    const input=document.createElement('input');input.type='file';input.multiple=true;input.accept='image/png,image/jpeg,image/webp';
@@ -1387,7 +1486,7 @@ function updateMaterials(){
      }));
      if(rev!==materialRevision)return;
      materialAssets.set(key,{name:ref.name,kind:ref.kind,image:images[0],images,local:true});
-     photoOverrides.delete(key);updateMaterials();showPosition(at);
+     photoOverrides.delete(key);direct();updateMaterials();showPosition(materialEntries().find(m=>m.key===key)?.at??at);
     }catch{$('materialStatus').textContent='Не удалось открыть изображение.'}
    };input.click();
   });
@@ -1438,12 +1537,12 @@ function prepareMaterials(retry=false){
  task.promise=Promise.all([work(),work()]).finally(()=>{
   if(materialTask!==task)return;
   materialTask=null;$('materialFind').disabled=false;
-  updateMaterials();if(!raf)draw(currentTime);
+  direct();updateMaterials();if(!raf)draw(currentTime);
  });
  return task.promise;
 }
 $('autoMaterials').onchange=()=>{
- if(!$('autoMaterials').checked&&materialTask){materialTask.controller.abort();materialTask=null;$('materialFind').disabled=false;updateMaterials()}
+ if(!$('autoMaterials').checked&&materialTask){materialTask.controller.abort();materialTask=null;$('materialFind').disabled=false;direct();updateMaterials()}
 };
 $('materialFind').onclick=()=>{stop();direct();prepareMaterials(true)};
 $('materialMark').onclick=()=>{
@@ -1514,7 +1613,7 @@ function assignPhoto(reset){
  }
  direct();updateMaterials();refreshTargets();
  const m=scenes[i]?.materials?.find(m=>m.key===key);
- if(m)showPosition(s.a+(m.start+m.end)/2);
+ if(m){const shot=shotFor(scenes[i],m)||m;showPosition(scenes[i].a+(shot.start+shot.end)/2)}
  status.textContent=reset?'Возвращён автоматический выбор.':'Выбрано «'+style.name+'».';
 }
 function materialPhotos(asset){return asset.images||[asset.image]}
@@ -1661,15 +1760,37 @@ function composePhotos(c,asset,style,p){
  });
 }
 
+// Пара занимает один кадр. Из каждого источника берём только его основной снимок.
+function composePair(c,pair,p){
+ const assets=pair.map(availableMaterial);
+ if(!assets.every(Boolean))return;
+ const logos=assets.every(v=>v.kind==='company');
+ const stacked=logos&&assets.some(v=>v.image.naturalWidth/v.image.naturalHeight>1.65);
+ const slots=stacked?[[0,-146,566,260],[0,146,566,260]]:[[-158,0,292,logos?334:472],[158,0,292,logos?334:472]];
+ const envelope=sm(p/.22)*sm((1-p)/.2);
+ photoBackdrop(c,1,p,false);
+ slots.forEach(([x,y,w,h],j)=>{
+  const asset=assets[j],still=asset.kind==='person'&&!asset.local,side=j?1:-1;
+  c.save();
+  c.translate(x,y);
+  if(!still){
+   const f=1-eo(p/.32)+sm((p-.74)/.26);
+   c.translate(stacked?0:side*68*f,stacked?side*68*f:0);
+   c.globalAlpha*=envelope;c.scale(1-.12*f,1-.12*f);
+  }
+  photoPlate(c,asset.image,w,h,asset.kind==='company',false,1);
+  c.restore();
+ });
+}
 function availableMaterial(m){
  const asset=materialAssets.get(m.key);
  return asset?.image&&!asset.off?asset:null;
 }
 function materialLayout(s,u){
- if(s.preview||!s.materials?.length)return {lift:0};
+ if(s.preview||!s.shots?.length)return {lift:0};
  let active,asset,lift=0;
  const {segment}=activeSegment(s,u);
- for(const m of s.materials){
+ for(const m of s.shots){
   const found=availableMaterial(m);if(!found)continue;
   if(u>=m.start&&u<m.end&&(!active||m.slide)){active=m;asset=found}
   // Поднимаем надписи до первого кадра и возвращаем после последнего.
@@ -1683,7 +1804,11 @@ function materialLayout(s,u){
 function drawMaterial(c,s,u,layout=materialLayout(s,u)){
  const {active:m,asset}=layout;
  if(!m)return false;
- const p=clamp((u-m.start)/(m.end-m.start)),style=photoStyle(s,m,asset);
+ // Фиксируем время движения. На длинной реплике прибавляется только время просмотра.
+ const duration=m.end-m.start,elapsed=u-m.start;
+ const enter=Math.min(.46,duration*.32),exit=Math.min(.38,duration*.26);
+ const p=elapsed<enter ? .32*elapsed/enter : elapsed>duration-exit ? 1-.26*(duration-elapsed)/exit :
+  .32+.42*(elapsed-enter)/(duration-enter-exit);
  c.save();
  c.fillStyle='rgba(3,8,14,'+(.24*sm(p/.22)*sm((1-p)/.2))+')';c.fillRect(0,0,W,H);
  c.translate(360,s.infographic?570:660);
@@ -1691,7 +1816,8 @@ function drawMaterial(c,s,u,layout=materialLayout(s,u)){
  c.scale(scale,scale);
  // Весь декор остаётся в зоне изображения, включая разворот и вылет карточек.
  c.beginPath();c.rect(-360/scale,-344,720/scale,688);c.clip();
- composePhotos(c,asset,style,p);
+ if(m.pair)composePair(c,m.pair,p);
+ else composePhotos(c,asset,photoStyle(s,m,asset),p);
  c.restore();return true;
 }
 let gallerySamples;

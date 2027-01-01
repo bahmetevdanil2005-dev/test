@@ -436,37 +436,22 @@ function backgroundMotion(c,s,u){
  }
  return {x,y};
 }
-// Неподвижная подложка продолжается за пределами кадра даже у длинных фраз.
-// Храним только две текстуры, чтобы одновременно показать смену фонов.
-const travelTiles=new Map();
-function travelPattern(c,s){
- const key=[s.white,s.background,hue,s.a].join('/');
- if(travelTiles.has(key))return travelTiles.get(key);
- const tile=mk(),ctx=tile.getContext('2d');
+// Видимая область в координатах мира. Шаг узора отсчитывается от одного
+// начала координат, в том числе при пролёте влево и вверх.
+function travelBackground(c,s,view){
+ const {x,y}=view;
+ c.translate(-x,-y);
+ c.fillStyle=s.white?'#fff':C(65,9);c.fillRect(x-2,y-2,W+4,H+4);
  if(s.white){
-  tile.width=tile.height=44;fill(ctx,'#fff');dot(ctx,22,22,2.4,'#cbd2d8');
- }else if(s.background>=8&&s.background<12){
-  tile.width=tile.height=90;fill(ctx,C(60,9));ctx.strokeStyle=C(90,80,.4);ctx.lineWidth=1.8;
-  ctx.beginPath();ctx.moveTo(45,0);ctx.lineTo(45,90);ctx.moveTo(0,45);ctx.lineTo(90,45);ctx.stroke();
- }else{
-  const source=mk();BG[s.background][2](source.getContext('2d'),s.a);
-  tile.width=2*W;tile.height=2*H;
-  for(const dx of [1,-1])for(const dy of [1,-1]){
-   ctx.setTransform(dx,0,0,dy,dx<0?2*W:0,dy<0?2*H:0);
-   ctx.drawImage(source,0,0);
-  }
- }
- const pattern=c.createPattern(tile,'repeat');
- if(travelTiles.size>=2)travelTiles.delete(travelTiles.keys().next().value);
- travelTiles.set(key,pattern);return pattern;
+  for(let j=Math.floor(y/44)*44-22;j<y+H+4;j+=44)
+   for(let i=Math.floor(x/44)*44-22;i<x+W+4;i+=44)dot(c,i,j,2.4,'#cbd2d8');
+ }else BG[s.background][2](c,s.a,view);
 }
 function paintBackground(c,s,u){
  c.save();
  const motion=s.preview?travelCaption(s.type):s.segments?.some(seg=>travelCaption(seg.type));
- if(motion){
-  const {x,y}=backgroundMotion(c,s,u);
-  c.translate(-x,-y);c.fillStyle=travelPattern(c,s);c.fillRect(x-1,y-1,W+2,H+2);
- }else if(s.white)fill(c,'#fff');
+ if(motion)travelBackground(c,s,backgroundMotion(c,s,u));
+ else if(s.white)fill(c,'#fff');
  else if(s.background!==undefined)BG[s.background][2](c,s.a+u);
  else bg(c,s.a+u,s.dark);
  c.restore();
@@ -506,14 +491,61 @@ function draw(t){
 const C=col,fill=(c,v)=>{c.fillStyle=v;c.fillRect(0,0,W,H)},dot=(c,x,y,r,v)=>{c.fillStyle=v;c.beginPath();c.arc(x,y,r,0,7);c.fill()};
 const path=(c,a,b,step,f)=>{c.beginPath();for(let v=a;v<=b;v+=step){const [x,y]=f(v);v===a?c.moveTo(x,y):c.lineTo(x,y)}c.stroke()};
 const base=c=>{const q=c.createLinearGradient(0,0,W,H);q.addColorStop(0,C(70,6));q.addColorStop(1,C(60,12));fill(c,q)};
-function grad(c,t,n){
-  base(c);const th=[[0,35,90,52],[30,68,0,45],[310,25,65,58],[175,10,75,47],[35,315,18,52],[200,0,58,50],[285,155,25,42],[190,260,32,55]][n];
+function grad(c,t,n,view){
+  if(!view)base(c);
+  const th=[[0,35,90,52],[30,68,0,45],[310,25,65,58],[175,10,75,47],[35,315,18,52],[200,0,58,50],[285,155,25,42],[190,260,32,55]][n];
   const k=(sh,l,a)=>`hsla(${(hue+sh)%360},90%,${l}%,${a})`;
+  if(view){
+   const {x,y}=view;
+   // Световые пятна перекрываются и плавно затухают до края радиуса.
+   for(let j=Math.floor((y-880)/540);j<=(y+H+880)/540;j++)
+    for(let i=Math.floor((x-880)/500);i<=(x+W+880)/500;i++){
+     const phase=i*4.72+j*2.39+n+t*.3;
+     const cx=i*500+153*Math.sin(phase),cy=j*540+158*Math.cos(phase*1.67);
+     const r=595+98*Math.sin(phase*2.15),shade=th[((i+2*j)%3+3)%3];
+     if(cx+r<x-2||cx-r>x+W+2||cy+r<y-2||cy-r>y+H+2)continue;
+     const q=c.createRadialGradient(cx,cy,0,cx,cy,r);
+     q.addColorStop(0,k(shade,th[3],.48));q.addColorStop(.55,k(shade,th[3],.15));q.addColorStop(1,k(shade,th[3],0));
+     c.fillStyle=q;c.fillRect(cx-r,cy-r,2*r,2*r);
+    }
+   return;
+  }
   for(let i=0;i<4;i++){const a=t*(.28+i*.035)+i*2.15+n*.7,x=W*(.5+.42*Math.sin(a)),y=H*(.5+.42*Math.cos(a*.75+i)),q=c.createRadialGradient(x,y,0,x,y,470+i*70);
     q.addColorStop(0,k(th[i%3],th[3]+i*2,.4));q.addColorStop(.55,k(th[i%3],th[3]+i*2,.13));q.addColorStop(1,k(th[i%3],th[3],0));fill(c,q)}
 }
-function grid9(c,t,n){
-  base(c);const step=90;c.strokeStyle=C(90,80,.4);c.lineWidth=1.8;
+function perspectiveWorld(c,x,y,wavy,t){
+ // Плавно чередуем пол и потолок, не обрывая линии у края исходного кадра.
+ const wave=(v,d)=>wavy?Math.sin(v*.012-t*1.25+d*3)*18*d:0;
+ const start=Math.floor(x/12)*12-24;
+ for(let row=Math.floor((y-20)/H);row<=Math.floor((y+H+20)/H);row++){
+  for(const sign of [-1,1]){
+   const horizon=row*H+640+sign*166;
+   for(let i=Math.floor((x-760)/76);i<=(x+W)/76+6;i++){
+    path(c,0,48,1,j=>{
+     const d=j/48,v=horizon+sign*474*d;
+     return [360+76*i-310*Math.sin(i*.15)*(1-d)+wave(v,d)*(1-d),v];
+    });
+   }
+   for(let i=0;i<24;i++){
+    const d=((i+(t*.48)%1)/24)**2;
+    path(c,start,x+W+36,12,v=>[v,horizon+sign*d*(474+wave(v,d)*(1-d))]);
+   }
+  }
+ }
+}
+function grid9(c,t,n,view){
+  if(!view)base(c);
+  const step=90;c.strokeStyle=C(90,80,.4);c.lineWidth=1.8;
+  if(view){
+   const {x,y}=view;
+   if(n===4||n===7)return perspectiveWorld(c,x,y,n===7,t);
+   const a=n===5?17:n===6?29:0;
+   const warp=(i,j)=>a?[i+Math.sin(j*.012+t*1.65+i*.003)*a,j+Math.sin(i*.013-t*1.05+j*.003)*a]:[i,j];
+   const start=v=>Math.floor(v/step)*step-step;
+   for(let i=start(x);i<x+W+step;i+=step)path(c,start(y),y+H+step,10,j=>warp(i,j));
+   for(let j=start(y);j<y+H+step;j+=step)path(c,start(x),x+W+step,10,i=>warp(i,j));
+   return;
+  }
   if(n<4){const sh=(t*58)%step,dx=n===2?-sh:n===3?sh:0,dy=n===0?-sh:n===1?sh:0;
     for(let v=-2*step;v<=H+2*step;v+=step){c.beginPath();c.moveTo(v+dx,0);c.lineTo(v+dx,H);c.moveTo(0,v+dy);c.lineTo(W,v+dy);c.stroke()}return}
   if(n===4||n===7){[1,-1].forEach(dir=>{const hz=640+dir*166,edge=dir>0?H:0,w=(v,d)=>n===7?Math.sin(v*.012-t*1.25+d*3)*20*d:0;
@@ -522,24 +554,57 @@ function grid9(c,t,n){
   const a=n===5?17:29,warp=(x,y)=>[x+Math.sin(y*.012+t*1.65+x*.003)*a,y+Math.sin(x*.013-t*1.05+y*.003)*a];
   for(let v=-180;v<H+180;v+=step){if(v<W+180)path(c,-90,H+90,10,y=>warp(v,y));path(c,-90,W+90,10,x=>warp(x,v))}
 }
-function bands(c,t,n){
-  base(c);c.save();c.translate(360,640);
+function bands(c,t,n,view){
+  if(!view)base(c);
+  c.save();c.translate(360,640);
+  if(view){
+   const x=view.x,y=view.y,r=Math.hypot(x,y);
+   if(n===4||n===7){
+    const step=n===4?105:145;
+    c.strokeStyle=C(90,70,n===4?.2:.12);c.lineWidth=n===4?22:55;
+    for(let i=Math.max(0,Math.floor((r-820)/step)-1);i*step<r+820;i++){
+     c.beginPath();c.arc(0,0,i*step+(t*34)%step,0,Math.PI*2);c.stroke();
+    }
+   }else if(n===3){
+    c.rotate(t*.08);c.fillStyle=C(90,65,.25);
+    for(let i=0;i<24;i++){
+     const angle=i*Math.PI/12;c.beginPath();c.moveTo(0,0);
+     c.arc(0,0,r+820,angle,angle+.123);c.fill();
+    }
+   }else{
+    const angle=n===0||n===5?-.55:n===1||n===6?Math.PI/2:0;
+    const axis=x*Math.cos(angle)+y*Math.sin(angle),across=y*Math.cos(angle)-x*Math.sin(angle);
+    c.rotate(angle);c.fillStyle=C(90,65,.18);
+    for(let i=Math.floor((across-820)/110)-1;i*110<across+820;i++){
+     const p=i*110+(t*32)%110;
+     c.fillRect(axis-820,p,1640,n===6?16:38);
+     if(n===5)c.fillRect(axis-820,p+52,1640,12);
+    }
+   }
+   c.restore();return;
+  }
   if(n===4||n===7){const step=n===4?105:145;for(let i=0;i<10;i++){c.strokeStyle=C(90,70,n===4?.2:.12);c.lineWidth=n===4?22:55;c.beginPath();c.arc(0,0,i*step+(t*34)%step,0,7);c.stroke()}}
   else if(n===3){c.rotate(t*.08);for(let i=0;i<24;i++){const a=i*Math.PI/12;c.beginPath();c.moveTo(0,0);c.arc(0,0,1500,a,a+.123);c.fillStyle=C(90,65,.25);c.fill()}}
   else{c.rotate(n===0||n===5?-.55:n===1||n===6?Math.PI/2:0);for(let i=-16;i<=16;i++){const p=i*110+(t*32)%110;c.fillStyle=C(90,65,.18);c.fillRect(-1500,p,3000,n===6?16:38);if(n===5)c.fillRect(-1500,p+52,3000,12)}}
   c.restore();
 }
-function dots(c,t,n){
-  base(c);for(let y=29;y<H;y+=58)for(let x=29;x<W;x+=58){
+function dots(c,t,n,view){
+  if(!view)base(c);
+  const left=view?.x??0,top=view?.y??0;
+  const first=v=>Math.floor(v/58)*58-29;
+  for(let y=first(top);y<top+H+8;y+=58)for(let x=first(left);x<left+W+8;x+=58){
     const d=Math.hypot((x-360)/W,(y-640)/H),seed=Math.sin(x*.071+y*.053)*2.1;
     const p=[1,.5+.5*Math.sin(t*1.65),(Math.sin(x*.008+t*1.25)+Math.cos(y*.006-t)+Math.sin((x+y)*.005+t*.75)+3)/6,.5+.5*Math.sin(d*25-t*3),.5+.5*Math.sin(x*.012+y*.009-t*2.2),.5+.5*Math.sin(t*1.3+d*5),Math.max(0,Math.sin(t*1.65+seed*3))**5,.5+.5*Math.sin(Math.sin(x*.006+t*.7)+Math.cos(y*.007-t*.6)+t*1.1+seed*.15)][n];
     dot(c,x,y,n?2.4+4*p:3.5,C(90,75,n?.3+.55*p:.6))}
 }
-function waves(c,t,n){
-  base(c);c.save();const v=n===1||n===3;if(v){c.translate(W,0);c.rotate(Math.PI/2)}const ww=v?H:W,hh=v?W:H;
+function waves(c,t,n,view){
+  if(!view)base(c);
+  c.save();const v=n===1||n===3;if(v){c.translate(W,0);c.rotate(Math.PI/2)}const ww=v?H:W,hh=v?W:H;
   const sp=[68,68,95,82,42,110,65,86][n],A=[52,52,105,72,24,32,55,80][n],f=[.008,.008,.006,.011,.018,.004,.014,.007][n],T=t*(.95+n*.06);
   c.strokeStyle=C(90,75,.3);c.lineWidth=n===7?4:2.5;
-  for(let j=-5;j<hh/sp+6;j++)path(c,0,ww+8,8,x=>[x,j*sp+(
+  const left=view?(v?view.y:view.x):0,top=view?(v?-view.x:view.y):0;
+  const start=Math.floor(left/8)*8-8;
+  for(let j=Math.floor(top/sp)-5;j<(top+hh)/sp+6;j++)path(c,start,left+ww+16,8,x=>[x,j*sp+(
     n===7?Math.sin(x*f+T+j*.45)*A+Math.sin(x*.015-T*.8+j*.2)*30:
     n===6?Math.sin(Math.abs(x-ww/2)*f-T)*A*(.55+.45*Math.sin(t*.6+j*.25)):
     n===5?Math.sin(x*f+T+j*.1)*(A+28*Math.sin(t*.55+x*.002))+Math.sin(x*.01-T*.5)*20:
@@ -553,7 +618,7 @@ const GROUPS=[['Градиенты',grad,'Аврора,Закат,Сливовы
 ['Полосы',bands,'Диагональные,Вертикальные,Горизонтальные,Лучи из центра,Кольца,Двойные диагонали,Ритмичные вертикали,Мягкие кольца'],
 ['Сетки точек',dots,'На весь экран,Пульсация,Лавовая лампа,Круговая волна,Диагональная волна,Дыхание,Искры,Мягкие облака'],
 ['Волны',waves,'Плавный океан,Вертикальный поток,Высокие волны,Перекрёстное течение,Частая рябь,Тихие дюны,Радиальные волны,Жидкие ленты']];
-const BG=GROUPS.flatMap(([group,f,names])=>names.split(',').map((name,n)=>[name,1,(c,t)=>f(c,t,n),group]));
+const BG=GROUPS.flatMap(([group,f,names])=>names.split(',').map((name,n)=>[name,1,(c,t,view)=>f(c,t,n,view),group]));
 
 // Длительность в секундах. Для мягких раскрытий поле задаёт порядок проявления фона.
 const TRANSITIONS={
@@ -1016,11 +1081,8 @@ function thread(c,s,u,mode){
     c.save();if(compact&&i<cur)c.globalAlpha*=1-sm(k/.7);c.stroke();c.restore();
   }
   w.forEach((word,i)=>{
-   if(compact&&(i<cur||i>cur+1))return;
    const al=i<=cur?1:i===cur+1?sm((k-.6)/.35):0,[x,y]=screen(P[i].x,P[i].y);
-   const margin=360-half[i];
-   const alpha=sm((margin-Math.abs(x))/Math.min(130,margin*.85))*sm(((compact?150:570)-Math.abs(y))/60);
-   item(c,x,y,Math.min(1,540/widths[i]),al*alpha,0,ctx=>label(ctx,word,0,0,120,inkOf(s)));
+   item(c,x,y,Math.min(1,540/widths[i]),al,0,ctx=>label(ctx,word,0,0,120,inkOf(s)));
   });
   c.restore();
 }
@@ -1050,10 +1112,11 @@ function bouncingBall(c,s,u){
   const rig=ballRig(c,s,u);if(!rig)return;
   const {cam,list,step,land,pos,stair}=rig;
   const[bx,by]=pos(u),prev=pos(u-.02),speed=Math.hypot(bx-prev[0],by-prev[1])/.02;
-  c.save();c.translate(360-cam.x,680-cam.y);
+  c.save();
+  if(s.infographic){c.beginPath();c.rect(-60,432,840,362);c.clip()}
+  c.translate(360-cam.x,680-cam.y);
   list.forEach((o,i)=>{
-    const margin=360-Math.min(560,o.width)/2;
-    const alpha=sm(((u-land(i))/step+.16)/.23)*sm((margin-Math.abs(o.x-cam.x))/Math.min(136,margin*.85));
+    const alpha=sm(((u-land(i))/step+.16)/.23);
     item(c,o.x,o.y,Math.min(1,560/o.width),alpha,0,ctx=>label(ctx,o.word,0,0,86,inkOf(s)));
   });
   const tail=.075*clamp((speed-140)/500)*(stair?sm((u-land(0)-.1)/.18):1),gradient=c.createLinearGradient(bx-35,by-35,bx+35,by+35);

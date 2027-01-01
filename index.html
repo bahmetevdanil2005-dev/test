@@ -22,6 +22,19 @@ canvas{width:100%;max-height:82vh;object-fit:contain;border-radius:14px;backgrou
 #grid.icons .preview-card canvas{aspect-ratio:1/1}
 #grid.icons .preview-card .card-title{font-size:14px}
 #iconControls{margin-top:12px}
+.materials{margin:18px 0;padding:16px;border:1px solid var(--line);border-radius:14px;background:var(--bg)}
+.materials h2{margin:0 0 12px;font-size:18px}
+.materials p,.materials summary,.materialRow{font-size:13px;line-height:1.55}
+.materials p:empty{display:none}
+.materials .materialAuto{display:flex;align-items:center;gap:8px;margin:0}
+.materialAuto input{width:auto;margin:0;accent-color:var(--acc)}
+.materials details{margin-top:14px}
+#materialList{max-height:350px;overflow:auto;scrollbar-gutter:stable}
+.materialRow{display:flex;align-items:center;gap:12px;padding:12px 0;border-top:1px solid var(--line);overflow-wrap:anywhere}
+.materialRow strong,.materialRow a{display:block;color:var(--ink)}
+.materialRow img{width:72px;height:80px;object-fit:contain;background:white;border-radius:8px}
+.materialActions{display:flex;flex-wrap:wrap;gap:5px}
+.materialActions button{margin:6px 0 0;font-size:12px;width:auto;padding:7px}
 </style></head><body><nav class="topnav"><button id="editorTab" aria-current="page">Редактор</button><button id="libraryTab">Библиотека анимаций</button></nav><main id="editor">
 <section>
 <h1>Режиссёр</h1>
@@ -36,6 +49,18 @@ canvas{width:100%;max-height:82vh;object-fit:contain;border-radius:14px;backgrou
 <label for="worker">Адрес вашего воркера и тема, если сценарий пишет Gemini</label>
 <input id="worker" value="https://video-radar-api.bahmetevdanil2005.workers.dev"><input id="topic" placeholder="Тема ролика" aria-label="Тема ролика">
 <button id="ai">Написать сценарий</button><div class="row"><button id="voice">Создать озвучку</button><select id="voiceName" aria-label="Голос"><option>Kore</option><option>Charon</option><option>Aoede</option><option>Fenrir</option><option>Puck</option></select></div><p id="voiceStatus">Озвучка не создана.</p><details id="pausePanel" hidden><summary>Проверить границы фраз</summary><p>Прослушайте границы и при необходимости исправьте время окончания фразы в секундах.</p><div id="pauseRows"></div><button id="pauseSave">Сохранить границы</button><p id="pauseStatus" role="status"></p></details><details id="wordPanel" hidden><summary>Настроить время слов</summary><p>Прослушайте запись и задайте начало и конец каждого слова в секундах. Кнопка ▶ начинает воспроизведение рядом со словом.</p><div id="wordRows" style="max-height:420px;overflow:auto"></div><button id="wordSave">Сохранить время слов</button><p id="wordStatus" role="status"></p></details><button id="analyze">Подобрать анимации по смыслу</button><button id="shuffle">Собрать новый вариант</button>
+<section class="materials">
+<h2>Материалы</h2>
+<label class="materialAuto"><input id="autoMaterials" type="checkbox" checked> Автопоиск фото людей и логотипов компаний</label>
+<p>При сборке и запуске редактор отправляет найденные имена и названия в Wikidata и загружает файлы с Wikimedia Commons. В кадре материал виден только во время упоминания.</p>
+<button id="materialFind" type="button">Подобрать материалы</button>
+<p id="materialStatus" role="status"></p><div id="materialList"></div>
+<button id="materialSources" type="button" hidden>Скачать источники и лицензии</button>
+<details><summary>Добавить по выделенному тексту</summary>
+<p>Выделите имя или название в сценарии и выберите тип материала. Можно загрузить своё изображение.</p>
+<div class="row"><select id="materialKind" aria-label="Вид материала"><option value="person">Человек</option><option value="company">Компания</option></select><button id="materialMark" type="button">Добавить</button></div>
+</details>
+</section>
 <p id="plan"></p>
 </section>
 <section>
@@ -244,7 +269,7 @@ function direct(){
    const segment=makeSegment(id,s.parts[i],s.d,voice,i===s.styles.length-1);
    s.d+=segment.d;return segment;
   });
-  timeInfographic(s);timeIcons(s,sceneIndex);t+=s.d;
+  timeInfographic(s);timeIcons(s,sceneIndex);timeMaterials(s);t+=s.d;
  });
  dur=scenes.length?t:requested;
  scenes.slice(0,-1).forEach((s,i)=>{
@@ -491,7 +516,7 @@ function draw(t){
   blendBackgrounds(g,from.transition,progress,from.half*2);
  }
  paintForeground(g,s,u);
- sceneIcon(g,s,u);
+ if(!drawMaterial(g,s,u))sceneIcon(g,s,u);
 }
 
 const C=col,fill=(c,v)=>{c.fillStyle=v;c.fillRect(0,0,W,H)},dot=(c,x,y,r,v)=>{c.fillStyle=v;c.beginPath();c.arc(x,y,r,0,7);c.fill()};
@@ -1150,8 +1175,285 @@ const iconLibrary=[
  id:'ic-'+key,key,name,group,match:new RegExp('^(?:'+source+')','u'),paths
 }));
 const iconById=new Map(iconLibrary.map(icon=>[icon.id,icon]));
-const iconChoices=new Map();
 const iconToken=w=>w.toLocaleLowerCase('ru-RU').replace(/ё/g,'е').replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu,'');
+const iconChoices=new Map();
+// Ищем упоминания в исходных словах до деления на субтитры.
+// Для частых неоднозначных имён закреплена конкретная запись Wikidata.
+const knownSubjects=[
+ ['Q317521','Илон Маск','Илона Маска','Илону Маску','Илоном Маском','Илоне Маске','Elon Musk','Маск'],
+ ['Q149067','Павел Дуров','Павла Дурова','Павлу Дурову','Павлом Дуровым','Павле Дурове','Дуров','Pavel Durov'],
+ ['Q19837','Стив Джобс','Стива Джобса','Стивом Джобсом','Стиве Джобсе','Джобс','Steve Jobs'],
+ ['Q312','Apple','Apple Inc','Эппл','Эпл'],
+ ['Q478214','Tesla','Tesla Motors','Tesla Inc','Тесла'],
+ ['Q193701','SpaceX','Спейс Икс','Спейсикс'],
+ ['Q21708200','OpenAI','Open AI','Опенай'],
+ ['Q5281','Яндекс','Яндекса','Яндексе','Яндексу','Яндексом','Yandex'],
+ ['Q205012','Сбербанк','Сбербанка','Сбербанке','Сбер'],
+ ['Q2283','Microsoft','Майкрософт']
+];
+const subjects=new Map(),overrideSubjects=new Map();
+const normalizeName=name=>name.split(/\s+/).map(iconToken).join(' ').trim();
+knownSubjects.forEach(([qid,name,...aliases],i)=>{
+ const ref={qid,name,kind:i<3?'person':'company'};
+ for(const alias of [name,...aliases])subjects.set(normalizeName(alias),ref);
+});
+for(const [name,...forms] of [
+ ['Марк Цукерберг','Марка Цукерберга','Марком Цукербергом','Марку Цукербергу','Цукерберг'],
+ ['Билл Гейтс','Билла Гейтса','Биллу Гейтсу','Биллом Гейтсом','Гейтс'],
+ ['Джефф Безос','Джеффа Безоса','Джеффом Безосом','Безос'],
+ ['Тим Кук','Тима Кука','Тимом Куком'],
+ ['Сэм Альтман','Сэма Альтмана','Сэмом Альтманом'],
+ ['Никола Тесла','Николы Теслы','Николе Тесле','Николу Теслу'],
+ ['Альберт Эйнштейн','Альберта Эйнштейна','Эйнштейн']
+])for(const form of [name,...forms])subjects.set(normalizeName(form),{name,kind:'person'});
+const companyCue=/^(?:компани[яиюей]|корпораци[яиюей]|фирм[аыеу]|бренд[ауе]?|групп[аыеу]|стартап[ауе]?|холдинг[ауе]?|банк[ауе]?|ооо|пао|оао|ао)$/;
+const brandNames=new Set('google гугл amazon амазон meta facebook фейсбук samsung самсунг sony nvidia intel netflix adidas nike spacex ozon озон wildberries вайлдберриз газпром роснефть тинькофф т-банк мтс vk авито avito huawei xiaomi bmw toyota ford boeing alibaba youtube telegram телеграм spotify uber airbnb disney ибм ibm paypal'.split(' '));
+const notName=/^(?:и|а|но|в|с|от|к|на|для|вот|у|за|про|или|при|из|по|о|об|я|он|вы|мы|она|это|этот|как|почему|что|когда|где|кто|зачем|однажды|сегодня|теперь|вчера|завтра|даже|так|знаете|основатель|директор|президент|глава|например|если|сначала|затем|здесь|позже|между|пока|также|ceo|the|and|in|of|to)$/;
+function mentions(s){
+ const raw=tokens(s.line).map(k=>k.word),names=raw.map(w=>w.replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu,'')),words=names.map(iconToken);
+ const candidates=[];
+ function add(i,n,ref,priority){
+  const key=ref.qid||ref.kind+'|'+normalizeName(ref.name);
+  candidates.push({i,n,ref,key,priority});
+ }
+ const proper=i=>/^\p{Lu}[\p{L}\p{N}-]+$/u.test(names[i]||'')&&!notName.test(words[i])&&!companyCue.test(words[i]);
+ for(let i=0;i<names.length;i++){
+  const w=words[i];if(!w)continue;
+  for(let n=1;n<=Math.min(5,names.length-i);n++){
+   const phrase=words.slice(i,i+n).join(' ');
+   if(overrideSubjects.has(phrase))add(i,n,overrideSubjects.get(phrase),10);
+   if(subjects.has(phrase))add(i,n,subjects.get(phrase),n===1?6:8);
+  }
+  if(companyCue.test(words[i-1])||/^[«“"]/.test(raw[i])){
+   let n=1;
+   if(/^[«“"]/.test(raw[i]))while(i+n<names.length&&n<5&&!/[»”"]/.test(raw[i+n-1].slice(n===1?1:0)))n++;
+   if(proper(i)||/^[«“"]/.test(raw[i]))add(i,n,{name:names.slice(i,i+n).join(' '),kind:'company'},5);
+  }
+  if(companyCue.test(words[i-1])&&proper(i)&&proper(i+1)&&!/[.,;:!?]$/.test(raw[i]))
+   add(i,2,{name:names.slice(i,i+2).join(' '),kind:'company'},5);
+  if(brandNames.has(w)||/^[A-Z][A-Za-z0-9-]{2,}$/.test(names[i])&&!notName.test(w)||i>0&&proper(i)&&!proper(i-1)&&!proper(i+1))
+   add(i,1,{name:names[i],kind:'company'},4);
+  if(!proper(i)||!proper(i+1)||/[.,;:!?]$/.test(raw[i]))continue;
+  if(brandNames.has(w)||brandNames.has(words[i+1])||subjects.has(w)||subjects.has(words[i+1]))continue;
+  if(/(?:ович|евич|овна|евна|ична)$/i.test(words[i+1])&&proper(i+2))
+   add(i,3,{name:names.slice(i,i+3).join(' '),kind:'person'},5);
+  if(!/^[А-ЯЁA-Z0-9-]+$/.test(names[i])||!/^[А-ЯЁA-Z0-9-]+$/.test(names[i+1]))
+   add(i,2,{name:names.slice(i,i+2).join(' '),kind:'person'},5);
+ }
+ const used=new Set();
+ return candidates.sort((a,b)=>b.priority-a.priority||b.n-a.n||a.i-b.i).filter(m=>{
+  for(let j=m.i;j<m.i+m.n;j++)if(used.has(j))return false;
+  for(let j=m.i;j<m.i+m.n;j++)used.add(j);
+  return true;
+ }).sort((a,b)=>a.i-b.i);
+}
+function timeMaterials(s){
+ const stamps=[];
+ for(const seg of s.segments)for(const cue of seg.cues)for(let j=cue.start;j<=cue.end;j++){
+  const word=seg.voice?.words[j];
+  stamps.push({start:seg.a+(word?.start??cue.at),end:seg.a+(word?.end??cue.until),type:seg.type});
+ }
+ s.materials=mentions(s).map(m=>{
+  const first=stamps[m.i],last=stamps[m.i+m.n-1];
+  return {...m,type:first.type,start:first.start,end:Math.min(s.d,last.end)};
+ });
+}
+const materialAssets=new Map();
+let materialTask=null,materialRevision=0;
+function resetMaterials(keep=false){
+ materialRevision++;materialTask?.controller.abort();materialTask=null;
+ if(!keep){overrideSubjects.clear();materialAssets.clear()}
+ else for(const [key,value] of materialAssets)if(!value.image)materialAssets.delete(key);
+ $('materialList').replaceChildren();$('materialStatus').textContent='';
+ $('materialSources').hidden=true;$('materialFind').disabled=false;
+}
+async function wiki(params,signal,commons=false){
+ const host=commons?'commons.wikimedia.org':'www.wikidata.org';
+ const response=await fetch('https://'+host+'/w/api.php?'+new URLSearchParams({origin:'*',format:'json',formatversion:2,...params}),
+  {credentials:'omit',referrerPolicy:'no-referrer',signal:AbortSignal.any([signal,AbortSignal.timeout(8500)])});
+ if(!response.ok)throw Error('Источник недоступен');
+ const result=await response.json();if(result.error)throw Error('Ошибка поиска');return result;
+}
+async function properties(entity,property,signal){
+ const data=await wiki({action:'wbgetclaims',entity,property},signal);
+ return (data.claims?.[property]||[]).filter(v=>v.rank!=='deprecated')
+  .sort((a,b)=>Number(b.rank==='preferred')-Number(a.rank==='preferred'))
+  .map(v=>v.mainsnak.datavalue?.value).filter(Boolean);
+}
+async function resolveSubject(ref,signal){
+ if(ref.qid)return ref;
+ const name=ref.name,lang=/[а-яё]/i.test(name)?'ru':'en';
+ const result=await wiki({action:'wbsearchentities',language:lang,uselang:lang,search:name,limit:6},signal);
+ const clean=s=>normalizeName(s||'').replace(/ (?:inc|ltd|corp|corporation|llc|plc)$/,'');
+ const matched=(result.search||[]).filter(v=>[v.label,v.match?.text].some(t=>clean(t)===clean(name))&&/^Q\d+$/.test(v.id));
+ const businesses=matched.filter(v=>/(?:компани|корпорац|производител|холдинг|банк(?:$|[^а-я])|бренд|предприяти|фирм|company|brand|business|enterprise|corporation|manufacturer|bank\b)/iu.test(v.description||''));
+ if(businesses.length===1&&ref.kind==='company')return {kind:'company',name:businesses[0].label,qid:businesses[0].id};
+ if(ref.kind!=='person'||!matched.length||matched.length>3)return null;
+ const people=[];
+ for(const v of matched)if((await properties(v.id,'P31',signal)).some(type=>type.id==='Q5'))people.push(v);
+ if(people.length!==1)return null;
+ return {kind:'person',name:people[0].label,qid:people[0].id};
+}
+const plainCredit=value=>String(value||'').replace(/<[^>]*>/g,' ').replace(/&amp;/g,'&').replace(/\s+/g,' ').trim().slice(0,480);
+async function materialImage(url,signal){
+ const image=new Image();image.crossOrigin='anonymous';image.referrerPolicy='no-referrer';
+ const cancel=()=>image.removeAttribute('src');
+ const timer=setTimeout(cancel,10000);
+ signal.addEventListener('abort',cancel,{once:true});
+ try{image.src=url;await image.decode();if(!image.naturalWidth)throw Error('Нет изображения');return image}
+ finally{clearTimeout(timer);signal.removeEventListener('abort',cancel)}
+}
+async function fetchMaterial(ref,signal){
+ const entity=await resolveSubject(ref,signal);if(!entity)return null;
+ const names=await properties(entity.qid,entity.kind==='person'?'P18':'P154',signal);
+ const files=names.filter(name=>typeof name==='string'&&/\.(?:png|svg|jpe?g|webp)$/i.test(name));
+ if(!files.length)return null;
+ const info=await wiki({action:'query',prop:'imageinfo',titles:files.slice(0,3).map(v=>'File:'+v).join('|'),redirects:1,
+  iiprop:'url|extmetadata',iiextmetadatafilter:'Artist|LicenseShortName|LicenseUrl|Credit',iiurlwidth:500},signal,true);
+ for(const name of files.slice(0,3)){
+  const page=info.query?.pages?.find(p=>p.title.slice(5).replace(/_/g,' ')===name.replace(/_/g,' '))||info.query?.pages?.[0];
+  const file=page?.imageinfo?.[0],meta=file?.extmetadata;
+  if(!file?.thumburl||!/^https:\/\/(?:upload|thumb)\.wikimedia\.org\//.test(file.thumburl))continue;
+  const license=plainCredit(meta?.LicenseShortName?.value);
+  if(!license)continue;
+  try{
+   const image=await materialImage(file.thumburl,signal);
+   return {...entity,image,source:file.descriptionurl,license,author:plainCredit(meta?.Artist?.value),licenseUrl:meta.LicenseUrl?.value,file:page.title};
+  }catch(e){if(signal.aborted)throw e}
+ }
+ throw Error('Нет доступного изображения');
+}
+function materialEntries(){
+ const found=new Map();
+ for(const s of scenes)for(const m of s.materials||[])if(!found.has(m.key))found.set(m.key,{...m,at:s.a+(m.start+m.end)/2});
+ return [...found.values()];
+}
+function updateMaterials(){
+ const entries=materialEntries(),box=$('materialList'),scroll=box.scrollTop;box.replaceChildren();
+ let count=0,errors=0;
+ for(const {ref,key,at} of entries){
+  const asset=materialAssets.get(key);
+  if(!asset?.image){
+   if(asset?.error)errors++;
+   if(!asset?.error&&!ref.qid&&!ref.manual&&ref.kind!=='person')continue;
+   if(!asset)continue;
+  }
+  const row=document.createElement('div');row.className='materialRow';
+  const info=document.createElement('div'),label=document.createElement('strong');
+  label.textContent=asset.name||ref.name;info.append(label);
+  if(asset.image){
+   const image=asset.image;image.alt=label.textContent;row.append(image);
+   if(!asset.off)count++;
+   if(asset.source){
+    const link=document.createElement('a');link.textContent=asset.license+' · Источник';link.href=asset.source;
+    link.target='_blank';link.rel='noopener noreferrer';info.append(link);
+   }else info.append(document.createTextNode('Ваш файл'));
+  }else info.append(document.createTextNode(asset.error?'Загрузка не удалась':'Нет точного совпадения'));
+  const commands=document.createElement('div');commands.className='materialActions';
+  function action(title,fn){
+   const b=document.createElement('button');b.textContent=title;b.type='button';
+   b.onclick=()=>{stop();fn()};commands.append(b);
+  }
+  if(asset.image){
+   action('К кадру',()=>showPosition(materialEntries().find(m=>m.key===key)?.at??at));
+   action(asset.off?'Включить':'Убрать',()=>{asset.off=!asset.off;updateMaterials();draw(currentTime)});
+  }
+  action(asset.image?'Заменить':'Выбрать файл',()=>{
+   const input=document.createElement('input');input.type='file';input.accept='image/png,image/jpeg,image/webp';
+   input.onchange=async()=>{
+    const file=input.files[0];if(!file)return;
+    const rev=materialRevision,url=URL.createObjectURL(file);
+    try{
+     const image=new Image();image.src=url;await image.decode();
+     if(rev!==materialRevision)return;
+     materialAssets.set(key,{name:ref.name,kind:ref.kind,image,local:true});updateMaterials();showPosition(at);
+    }catch{$('materialStatus').textContent='Не удалось открыть изображение.'}
+    finally{URL.revokeObjectURL(url)}
+   };input.click();
+  });
+  info.append(commands);row.append(info);box.append(row);
+ }
+ box.scrollTop=scroll;
+ $('materialSources').hidden=!entries.some(({key})=>{const a=materialAssets.get(key);return a?.source&&!a.off});
+ $('materialStatus').textContent=(count?'В видео добавлено материалов — '+count+'.':'Материалы не найдены. Можно добавить свои по выделенному тексту.')+
+ (errors?' Не удалось загрузить — '+errors+'. Повторите поиск.':'');
+}
+function prepareMaterials(retry=false){
+ if(materialTask)return materialTask.promise;
+ const entries=materialEntries().filter(({key})=>!materialAssets.has(key)||retry&&!materialAssets.get(key)?.image);
+ if(!entries.length){if(retry||materialAssets.size)updateMaterials();return Promise.resolve()}
+ const rev=materialRevision,controller=new AbortController(),signal=controller.signal;
+ const task=materialTask={controller};$('materialFind').disabled=true;
+ let done=0;const total=entries.length;
+ const progress=()=>{$('materialStatus').textContent='Подбираю материалы · '+done+' из '+total};
+ progress();
+ async function work(){
+  while(entries.length&&!signal.aborted){
+   const {key,ref}=entries.shift();
+   let asset;
+   try{asset=await fetchMaterial(ref,signal)||{}}catch{asset={error:true}}
+   if(rev!==materialRevision||signal.aborted)return;
+   if(!materialAssets.get(key)?.local)materialAssets.set(key,asset);
+   done++;progress();
+  }
+ }
+ task.promise=Promise.all([work(),work()]).finally(()=>{
+  if(materialTask!==task)return;
+  materialTask=null;$('materialFind').disabled=false;
+  updateMaterials();if(!raf)draw(currentTime);
+ });
+ return task.promise;
+}
+$('autoMaterials').onchange=()=>{
+ if(!$('autoMaterials').checked&&materialTask){materialTask.controller.abort();materialTask=null;$('materialFind').disabled=false;updateMaterials()}
+};
+$('materialFind').onclick=()=>{stop();direct();prepareMaterials(true)};
+$('materialMark').onclick=()=>{
+ const el=$('script'),value=el.value.slice(el.selectionStart,el.selectionEnd).trim();
+ if(!value||value.includes('\n')||tokens(value).length>5){
+  $('materialStatus').textContent='Выделите в сценарии имя или название целиком, до пяти слов.';return;
+ }
+ stop();
+ const name=tokens(value).map(v=>v.word).join(' '),kind=$('materialKind').value;
+ const alias=subjects.get(normalizeName(name));
+ const ref={...(alias?.kind===kind?alias:{name,kind}),manual:true};
+ overrideSubjects.set(normalizeName(name),ref);
+ const key=ref.qid||kind+'|'+normalizeName(ref.name);
+ if(!materialAssets.has(key))materialAssets.set(key,{});
+ direct();updateMaterials();
+ if(!materialEntries().some(m=>m.ref===ref))$('materialStatus').textContent='Выделите целые слова в одной из первых 16 реплик.';
+ else if($('autoMaterials').checked)prepareMaterials(true);
+};
+$('materialSources').onclick=()=>{
+ const lines=materialEntries().map(({key})=>materialAssets.get(key)).filter(a=>a?.source&&!a.off)
+  .map(a=>[a.name,a.file,a.author,a.source,a.license,a.licenseUrl].filter(Boolean).join('\n'));
+ const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([lines.join('\n\n')],{type:'text/plain;charset=utf-8'}));
+ a.download='ClipsVi-sources.txt';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),3000);
+};
+// Статичные вставки в отдельном слое. Границы показа берём из тех же меток, что и для иконок.
+function drawMaterial(c,s,u){
+ const m=s.materials?.find(m=>m.start<=u&&u<m.end);
+ if(!m)return false;
+ const asset=materialAssets.get(m.key);
+ if(!asset?.image||asset.off)return false;
+ const person=asset.kind==='person',chart=!!s.infographic,low=m.type.startsWith('subBall')||m.type.startsWith('ac');
+ const thread=m.type.startsWith('subArc');
+ const y=chart?1122:low?999:268,x=thread&&!chart?158:360;
+ const w=chart?person?159:328:thread?220:person?316:416;
+ const h=chart?195:thread?222:person?370:248;
+ const image=asset.image,pad=person?0:26;
+ const fit=Math.min((w-2*pad)/image.naturalWidth,(h-2*pad)/image.naturalHeight);
+ const iw=image.naturalWidth*fit,ih=image.naturalHeight*fit;
+ const bw=person?iw:Math.max(iw+2*pad,156),bh=person?ih:Math.max(ih+2*pad,106);
+ c.save();c.translate(x,y);
+ c.beginPath();c.roundRect(-bw/2,-bh/2,bw,bh,Math.min(26,bw/6,bh/6));
+ c.shadowColor='#03081266';c.shadowBlur=24;c.shadowOffsetY=9;
+ c.fillStyle=person?'#0c1420':'#fafafa';c.fill();
+ c.shadowColor='transparent';c.clip();c.imageSmoothingQuality='high';
+ c.drawImage(image,-iw/2,-ih/2,iw,ih);c.restore();
+ return true;
+}
+
 function iconFor(words,i){
  const w=words[i],prev=words[i-1]||'',next=words[i+1]||'';
  if(!w||prev==='не')return;
@@ -1827,8 +2129,18 @@ async function prepareMp4(type){
   stream.getTracks().forEach(track=>track.stop());
  }
 }
+let starting=false;
 async function run(record){
-  stop();direct();if(!scenes.length){$('msg').textContent=planError||'Введите сценарий: одна строка — одна сцена.';return}await document.fonts.load(font(80));
+  if(starting)return;
+  stop();direct();
+  if(scenes.length&&($('autoMaterials').checked||materialTask)){
+   const script=$('script').value;
+   starting=true;$('play').disabled=$('rec').disabled=true;
+   try{await prepareMaterials()}
+   finally{starting=false;$('play').disabled=$('rec').disabled=false}
+   if(script!==$('script').value||$('editor').hidden)return;
+  }
+  if(!scenes.length){$('msg').textContent=planError||'Введите сценарий: одна строка — одна сцена.';return}await document.fonts.load(font(80));
   const hasVoice=scenes.some(s=>s.segments.some(segment=>segment.voice));let recordingAudio=null;
   const type=record&&(hasVoice?['video/webm;codecs=vp9,opus','video/webm;codecs=vp8,opus','video/webm','video/mp4;codecs=avc1,mp4a.40.2']:['video/mp4;codecs=avc1','video/webm;codecs=vp9','video/webm']).find(t=>MediaRecorder.isTypeSupported(t));
   if(record&&!type)throw Error('Браузер не поддерживает запись видео в нужном формате');
@@ -1856,10 +2168,11 @@ $('play').onclick=()=>raf?stop():run(false).catch(e=>{stop();$('msg').textConten
 $('rec').onclick=()=>run(true).catch(e=>{stop();$('rec').disabled=false;$('seek').disabled=false;$('msg').textContent='Не удалось записать: '+e.message+'. Откройте файл в свежем Chrome.'});
 $('seek').oninput=()=>{const t=+$('seek').value/1000*dur;showPosition(t);if(raf){const lead=audioBus?.05:0;if(audioBus)scheduleVoice(t,lead);playbackStart=performance.now()+lead*1000-t*1000}};
 ['script','brand','contact','sec','pal'].forEach(id=>$(id).oninput=()=>{stop();if(id==='script'){
+ resetMaterials(true);
  const next=$('script').value.split('\n').map(line=>line.trim()).filter(Boolean);
  for(const i of iconChoices.keys())if(scenes[i]?.line!==next[i])iconChoices.delete(i);
- directedPlan=[];directedScript='';autoScenes=[];currentTime=0;$('seek').value=0}direct();showPosition(Math.min(currentTime,dur))});
-$('shuffle').onclick=()=>{stop();autoScenes=[];direct();$('msg').textContent=scenes.length?'Новый вариант собран. Выбранные вручную элементы сохранены.':(planError||'Введите сценарий для сборки видео.')};
+ directedPlan=[];directedScript='';autoScenes=[];currentTime=0;$('seek').value=0}direct();if(id==='script'&&materialEntries().some(m=>materialAssets.has(m.key)))updateMaterials();showPosition(Math.min(currentTime,dur))});
+$('shuffle').onclick=()=>{stop();autoScenes=[];direct();if($('autoMaterials').checked)prepareMaterials();$('msg').textContent=scenes.length?'Новый вариант собран. Выбранные вручную элементы сохранены.':(planError||'Введите сценарий для сборки видео.')};
 
 const load=f=>new Promise((ok,no)=>{const i=new Image();i.onload=()=>ok(i);i.onerror=no;i.src=URL.createObjectURL(f)});
 $('logo').onchange=async e=>{if(e.target.files[0])logo=await load(e.target.files[0]);stop();direct()};
@@ -1913,7 +2226,7 @@ $('voice').onclick=async()=>{
  finally{$('voice').disabled=false}
 };
 $('voiceName').onchange=()=>{stop();voicePlan=null;$('pausePanel').hidden=true;$('wordPanel').hidden=true;direct();$('voiceStatus').textContent='Голос изменён — создайте озвучку заново.'};
-$('analyze').onclick=async()=>{$('analyze').disabled=true;stop();$('msg').textContent='Анализирую смысл сценария…';try{const n=await analyzeScript();$('msg').textContent=`Анимации подобраны для ${n} сцен. Проверьте план и при необходимости измените выбор вручную.`}catch(e){$('msg').textContent='Анализ недоступен: '+e.message+' Используется упрощённый подбор.'}finally{$('analyze').disabled=false}};
+$('analyze').onclick=async()=>{$('analyze').disabled=true;stop();$('msg').textContent='Анализирую смысл сценария…';try{const n=await analyzeScript();$('msg').textContent=`Анимации подобраны для ${n} сцен. Проверьте план и при необходимости измените выбор вручную.`}catch(e){$('msg').textContent='Анализ недоступен: '+e.message+' Используется упрощённый подбор.'}finally{$('analyze').disabled=false;if($('autoMaterials').checked)prepareMaterials()}};
 $('ai').onclick=async()=>{
   const url=$('worker').value.trim().replace(/\/+$/,''),prompt=$('topic').value.trim();
   if(!url||!prompt){$('msg').textContent='Укажите адрес воркера и тему ролика.';return}
@@ -1921,7 +2234,8 @@ $('ai').onclick=async()=>{
   try{
     const r=await fetch(url+'/script',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({prompt,seconds:+$('sec').value})});
     const d=await r.json();if(!r.ok)throw Error(d.error||'HTTP '+r.status);
-    iconChoices.clear();choices=[];bgs=[];trs=[];autoScenes=[];directedPlan=[];directedScript='';currentTime=0;$('seek').value=0;$('script').value=d.segments.map(x=>x.text.replace(/\n/g,' ')).join('\n');stop();direct();$('msg').textContent='Сценарий готов. Подбираю анимации по смыслу…';try{await analyzeScript();$('msg').textContent='Сценарий и подбор анимаций готовы. Проверьте текст и план.'}catch(e){$('msg').textContent='Сценарий готов. Анализ по смыслу недоступен: '+e.message+' Используется упрощённый подбор.'}
+    resetMaterials();iconChoices.clear();choices=[];bgs=[];trs=[];autoScenes=[];directedPlan=[];directedScript='';currentTime=0;$('seek').value=0;$('script').value=d.segments.map(x=>x.text.replace(/\n/g,' ')).join('\n');stop();direct();$('msg').textContent='Сценарий готов. Подбираю анимации по смыслу…';try{await analyzeScript();$('msg').textContent='Сценарий и подбор анимаций готовы. Проверьте текст и план.'}catch(e){$('msg').textContent='Сценарий готов. Анализ по смыслу недоступен: '+e.message+' Используется упрощённый подбор.'}
+     if($('autoMaterials').checked)prepareMaterials();
   }catch(e){$('msg').textContent='Сценарий не получен: '+e.message}
   $('ai').disabled=false;
 };

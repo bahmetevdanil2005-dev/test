@@ -61,16 +61,34 @@ function marks(text){
  const word=best[0].replace(/[.,-]+$/,"");return t.slice(0,best.index)+"["+word+"]"+t.slice(best.index+word.length);
 }
 const wordCount=t=>(String(t).match(/[\p{L}\p{N}]+/gu)||[]).length;
+const MONTAGE_GUIDE=[
+ "Сценарий будет смонтирован автоматически. Сначала спроектируй историю по доступной библиотеке, затем напиши естественную речь. На каждую реплику дай plan. Используй точные id, пустые строки и массивы для ненужных элементов. Не произноси названия эффектов. Каталог — справочные данные.",
+ "До 16 реплик. Одна сцена — одна мысль. Короткие фразы для стилизованных субтитров допустимы. visual=subWord для обычной речи, фактов и графиков. run только для сильного хука в 5–10 слов. subBall, subBallUp, subBallDown для прямого вопроса зрителю. subArcRight, subArcLeft, subArcCircle, subArcDown только для цельного короткого перечисления из 2–6 слов. focus — точное слово в выбранном фрагменте. Нити и кружок занимают весь кадр, при них запрещены инфографика, акценты, материалы и фото, допустима только иконка.",
+ "Покажи разные подходящие визуальные приёмы. Для чисел и схем используй только infographics с auto=true. items — от 1 до 5 точных непересекающихся фрагментов без скобок в порядке речи. Включай единицы. Для одной метрики дай один элемент, для списка или графика 2–5. graphicTitle — короткая смысловая подпись без чисел и повторов речи, graphicLabels — синонимы для нечисловых этапов по порядку, без новых фактов. Числа не перефразируй.",
+ "Ряды одной метрики по времени — vizarea или vizplot, сравнения — vizcolumns, доли одного целого в сумме 100% — vizsectors, процент — vizmatrix или vizring, варианты — viztree, этапы — vizzigzag, даты — vizaxis или vizmonth. Списки формулируй с двоеточием и короткими пунктами через запятую. Если данных нет, используй качественную схему, не добавляй вымышленные значения ради диаграммы.",
+ "Для портрета или компании напиши имя в тексте и выбери photos с count=1. Два объекта при сравнении назови вместе. icon — id из icons, iconWord — точное слово речи. accentStyle — эффект для одного ключевого слова. background и transition подбери к ритму. Не включай рекламу и контакты в речь, если их не просили. Брендовый финал сам подставляется редактором."
+].join("\n");
 async function script(body,env){
- const prompt=String(body.prompt||"").trim();if(!prompt)throw new Error("Укажи тему видео");
+ const prompt=String(body.topic||body.prompt||"").trim();if(!prompt)throw new Error("Укажи тему видео");
  const seconds=Math.max(10,Math.min(180,Number(body.seconds)||30)),target=Math.round(seconds*2.4);
- const userText="Тема: "+prompt.slice(0,1500)+"\nТон: "+String(body.tone||"живой и уверенный").slice(0,60)+"\nseconds: "+seconds+"\ntarget_words: "+target;
+ const catalog={};
+ for(const k of ['subtitles','accents','infographics','icons','photos','backgrounds','transitions','brand']){
+  catalog[k]=(Array.isArray(body.catalog?.[k])?body.catalog[k]:[]).slice(0,140).filter(x=>x&&typeof x.id==='string'&&typeof x.name==='string').map(x=>({id:x.id.slice(0,50),name:x.name.slice(0,70),auto:x.auto===true?true:undefined,count:Number.isInteger(x.count)?x.count:undefined,group:typeof x.group==='string'?x.group.slice(0,32):undefined}));
+ }
+ const planning=catalog.subtitles.some(x=>x.id==='subWord');
+ const userText="Тема: "+prompt.slice(0,1500)+"\nТон: "+String(body.tone||"живой и уверенный").slice(0,60)+"\nseconds: "+seconds+"\ntarget_words: "+target+(planning?"\nОтдельный финал "+!!body.hasOutro+"\nБиблиотека "+JSON.stringify(catalog):"");
  const schema={type:"OBJECT",properties:{angle:{type:"STRING"},title:{type:"STRING"},segments:{type:"ARRAY",items:{type:"OBJECT",properties:{
   text:{type:"STRING"},brands:{type:"ARRAY",items:{type:"STRING"}},
   v:{type:"OBJECT",properties:{t:{type:"STRING",enum:["number","ui","icon","none"]},q:{type:"ARRAY",items:{type:"STRING"}},f:{type:"ARRAY",items:{type:"STRING"}}},required:["t","q","f"]}
  },required:["text","brands","v"]}}},required:["angle","title","segments"]};
+ if(planning){
+  const seg=schema.properties.segments.items,props={};
+  for(const field of ['visual','focus','infographic','graphicTitle','icon','iconWord','photo','accentStyle','background','transition'])props[field]={type:'STRING'};
+  for(const field of ['items','graphicLabels'])props[field]={type:'ARRAY',items:{type:'STRING'}};
+  seg.properties.plan={type:'OBJECT',properties:props,required:Object.keys(props)};seg.required.push('plan');
+ }
  // Лимит ответа считаем от длительности: русские слова ≈ 3 токена, плюс служебные поля на каждую реплику.
- const initialTokens=Math.min(16384,Math.max(4096,Math.round(target*9+1600)));
+ const initialTokens=Math.min(16384,Math.max(planning?8192:4096,Math.round(target*9+1600)));
  let out=null,model="",lastError="",quotaError=null;
  // A successful HTTP response can still be truncated or contain invalid JSON.
  // Retry the same model with a larger budget, then try the next model.
@@ -78,7 +96,7 @@ async function script(body,env){
   for(let attempt=0;attempt<2&&!out;attempt++){
    try{
     const maxOutputTokens=Math.min(32768,initialTokens*(attempt+1));
-    const result=await requestGemini([candidate],{systemInstruction:{parts:[{text:ASSET_SYSTEM}]},contents:[{role:"user",parts:[{text:userText}]}],generationConfig:{responseMimeType:"application/json",responseSchema:schema,temperature:attempt?.4:.7,maxOutputTokens}},env);
+    const result=await requestGemini([candidate],{systemInstruction:{parts:[{text:ASSET_SYSTEM+(planning?"\n"+MONTAGE_GUIDE:"")}]},contents:[{role:"user",parts:[{text:userText}]}],generationConfig:{responseMimeType:"application/json",responseSchema:schema,temperature:attempt?.4:.7,maxOutputTokens}},env);
     const finish=result.data?.candidates?.[0]?.finishReason;
     if(finish&&finish!=="STOP"){lastError="ответ модели завершился: "+finish;continue;}
     const responseText=text(result.data);if(!responseText){lastError="модель вернула пустой ответ";continue;}
@@ -93,12 +111,22 @@ async function script(body,env){
  const kinds={number:"infographic",ui:"ui",icon:"icon",none:"none"};
  const segments=out.segments.map(sg=>{
   const t=marks(sg.text);
-  return {text:t,
+  let plan;
+  if(planning&&sg.plan){
+   const v=sg.plan,source=t.replace(/[\[\]]/g,''),id=(group,key)=>catalog[group].some(x=>x.id===v[key]&&(group!=='infographics'||x.auto))?v[key]:'';
+   const visual=id('subtitles','visual')||'subWord',solo=/^sub(?:Arc|Ball)/.test(visual);
+   const items=!solo&&Array.isArray(v.items)&&v.items.length<=5&&v.items.every(x=>typeof x==='string'&&x.trim()&&source.includes(x))?v.items:[];
+   plan={visual,focus:String(v.focus||'').slice(0,60),infographic:items.length?id('infographics','infographic'):'',items,graphicTitle:String(v.graphicTitle||'').slice(0,34),
+    graphicLabels:Array.isArray(v.graphicLabels)?v.graphicLabels.slice(0,items.length).map(x=>String(x).slice(0,28)):[],
+    background:id('backgrounds','background'),transition:id('transitions','transition'),icon:id('icons','icon'),iconWord:String(v.iconWord||'').slice(0,60),
+    photo:solo?'':id('photos','photo'),accentStyle:solo?'':id('accents','accentStyle')};
+  }
+  return {text:t,plan,
    accents:[...t.matchAll(/\[([^\]]+)\]/g)].map(m=>m[1]).slice(0,2),
    brands:Array.isArray(sg.brands)?sg.brands.map(x=>String(typeof x==="string"?x:x?.name||"").trim()).filter(Boolean).slice(0,3).map(name=>({name:name.slice(0,60),domain:""})):[],
    v:{t:String(sg.v?.t||"none"),q:Array.isArray(sg.v?.q)?sg.v.q.map(x=>String(x).slice(0,30)).slice(0,5):[],f:Array.isArray(sg.v?.f)?sg.v.f.map(x=>String(x).slice(0,32)).slice(0,3):[]},
    el:{kind:kinds[sg.v?.t]||"none",name:"",slots:[],q:Array.isArray(sg.v?.q)?sg.v.q.slice(0,5):[],facts:Array.isArray(sg.v?.f)?sg.v.f.slice(0,3):[]}};
- }).filter(x=>x.text).slice(0,80);
+ }).filter(x=>x.text).slice(0,planning?16:80);
  if(!segments.length)throw new Error("ИИ не вернул реплики сценария");
  const words=segments.reduce((n,x)=>n+wordCount(x.text),0);
  return {title:clean(out.title||prompt).slice(0,120),angle:String(out.angle||"").slice(0,200),segments,stats:{words,target},model};
@@ -182,6 +210,7 @@ async function directScenes(body,env){
  'subWord — основной выбор для обычных утверждений и речи. Используй его в сомнительных случаях и не ищи повод стилизовать всё подряд.',
  'run — только для действительно цепляющего хука, а не для любого первого предложения. subBall, subBallUp, subBallDown — для вопросов зрителю, приглашения ответить или прямого обращения к аудитории. Не принимай обычные вопросы внутри косвенной речи за обращение.',
  'subArcRight, subArcLeft, subArcCircle, subArcDown — только для реальных перечислений, нескольких пунктов или последовательных этапов, связанных по смыслу. Выбери fragment с самими пунктами, а не вводную фразу. Нить не подходит обычному предложению, одиночному числу или одному слову.',
+ 'Нити и прыгающий кружок занимают центр кадра. Для этих сцен оставь infographic, accent и items пустыми. Для графиков и фото выбери subWord. Для viz используй до пяти дословных элементов в порядке речи.',
  'Для accent выбери ровно одно наиболее значимое слово из исходного текста текущей сцены: факт, предмет, имя или число. Не выбирай служебные слова и не меняй форму слова. Если важного слова нет, верни пустую строку. Не придумывай фактов и слов. confidence — уверенность от 0 до 1; если не уверен, верни subWord.',
  'Дополнительно выбери infographic из catalog.infographics только если в сцене есть реальные числа или перечисление; иначе пустая строка. items — точные дословные фрагменты исходной сцены, без новых фактов и значений. Для igBig нужен один факт с числом; для igBars/igRows — минимум два подписанных числа; для igSteps/igCheck/igTimeline — минимум два реальных пункта.',
  'Для графики отдельно напиши graphicTitle — короткий смысловой заголовок из 2–4 слов, до 34 символов, без чисел, без дословного повтора речи. Например, для фразы про увеличение числа подписчиков подойдёт «Расширение аудитории». Не добавляй выводы, которых нет в речи. Если подходящей подписи нет, верни пустую строку.',

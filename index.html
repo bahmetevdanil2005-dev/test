@@ -3700,6 +3700,14 @@ const mockDefs=[
  ['upload','Загрузка файла','Телефон','загруз.*(?:файл|фото|документ)|прикреп.*файл', 'upload'],
  ['calendar','Планирование встречи','Телефон','запис.*(?:встреч|календар)|календар.*встреч', 'calendar'],
  ['settings','Настройки приложения','Телефон','настройк.*(?:приложен|телефон)|(?:приложен|телефон).*настройк', 'settings'],
+ ['phoneRise','iPhone · подъём','Телефон','(?!)','off'],
+ ['phoneOrbit','iPhone · круговой поворот','Телефон','(?!)','off'],
+ ['phoneAngle','iPhone · боковой ракурс','Телефон','(?!)','off'],
+ ['phoneTilt','iPhone · разворот','Телефон','(?!)','off'],
+ ['laptopRise','Ноутбук · подъём','Браузер','(?!)','off'],
+ ['laptopOrbit','Ноутбук · круговой поворот','Браузер','(?!)','off'],
+ ['laptopAngle','Ноутбук · боковой ракурс','Браузер','(?!)','off'],
+ ['laptopTilt','Ноутбук · разворот','Браузер','(?!)','off'],
  ['phoneoff','iPhone · выключенный экран','Телефон','айфон|iphone|смартфон','off'],
  ['laptopoff','Ноутбук · выключенный экран','Браузер','ноутбук|macbook|макбук','off']
 ].map(([key,name,group,pattern,kind])=>({id:'mock'+key,name,group,match:new RegExp(pattern,'iu'),kind}));
@@ -3732,7 +3740,7 @@ const deviceReady=import('./models/device-engine.js').then(m=>{deviceRenderer=m.
 function drawMock(c,s,u,def){
  const start=s.preview?0:s.infographic?.start||0,t=Math.max(0,u-start),duration=s.preview?6:Math.max(1,s.d-start);
  if(!deviceRenderer){c.save();c.fillStyle='#fff';c.font='600 25px system-ui';c.textAlign='center';c.fillText(deviceError?'Не удалось загрузить 3D-модель':'Загрузка 3D-модели…',360,640);c.restore();return}
- const img=deviceRenderer(def.group,t,def.kind==='message'?'chat':def.kind,mockText(s.line,s.preview));
+ const img=deviceRenderer(def.group,t,def.kind==='message'?'chat':def.kind,mockText(s.line,s.preview),def.id.includes('Orbit')?1:def.id.includes('Angle')?2:def.id.includes('Tilt')?3:def.id.includes('Rise')?0:mockDefs.indexOf(def)%4);
  c.save();c.globalAlpha*=sm(t/.55)*sm((duration-t)/.3);c.drawImage(img,0,0,720,1280);c.restore();
 }
 for(const def of mockDefs)T[def.id]=(c,s,u)=>drawMock(c,s,u,def);
@@ -4049,3 +4057,4 @@ $('ai').onclick=async()=>{
 direct();showPosition(0);document.fonts.load(font(80)).then(()=>draw(0));
 if(window.requestIdleCallback)requestIdleCallback(initMotion,{timeout:1500});
 </script></body></html>
+

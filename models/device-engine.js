@@ -3,8 +3,8 @@ import { RoundedBoxGeometry } from 'https://unpkg.com/three@0.160.0/examples/jsm
 import { RoomEnvironment } from 'https://unpkg.com/three@0.160.0/examples/jsm/environments/RoomEnvironment.js';
 function paintScreen(c,canvas,kind,content,t,phone){
 const w=canvas.width,h=canvas.height;
-c.fillStyle='#111827';c.fillRect(0,0,w,h);
-if(kind==='off')return;
+c.clearRect(0,0,w,h);c.save();c.beginPath();c.roundRect(0,0,w,h,phone?106:68);c.clip();c.fillStyle='#111827';c.fillRect(0,0,w,h);
+if(kind==='off'){c.restore();return;}
 const unit=w/760;c.save();c.scale(unit,unit);const W=760,H=h/unit;
 const rr=(x,y,w,h,r,f)=>{c.fillStyle=f;c.beginPath();c.roundRect(x,y,w,h,r);c.fill()};
 const tx=(s,x,y,size,color='#f4f6fb')=>{c.font='500 '+size+'px system-ui';c.fillStyle=color;c.textAlign='left';c.textBaseline='middle';c.fillText(s,x,y,650)};
@@ -20,7 +20,7 @@ rr(654,by+12,55,55,28,blue);tx('↑',674,by+39,30);
 for(let i=0;i<3;i++){let y=190+i*370-(t*32%180);rr(25,y,710,330,25,'#25354a');rr(55,y+25,55,55,28,blue);rr(130,y+36,210,12,6,'#7c92aa');rr(55,y+105,650,180,18,'#41576d')}
 }else {rr(45,180,670,phone?430:250,30,'#26384d');tx(kind==='notify'?'Уведомление':kind==='upload'?'Загрузка файла':kind==='settings'?'Настройки':kind==='card'?'Оплата':'Рабочее пространство',80,240,34);
 for(let i=0;i<4;i++)rr(80,300+i*58,470-i*42,13,6,'#60748a')}
-c.restore();
+c.restore();c.restore();
 }
 function createphone(){
 /* ═══════════════════════════ SCENE ═══════════════════════════ */
@@ -1498,6 +1498,6 @@ shadowPlane.position.y = -2.2;
 scene.add(shadowPlane);
 
 
-return {canvas:renderer.domElement,draw(t,kind,content){paintScreen(displayCtx,displayCanvas,kind,content,t,false);displayTex.needsUpdate=true;let q=Math.min(1,Math.max(0,t/1.5));hinge.rotation.x=-Math.PI*.61*(q*q*(3-2*q));screenLight.intensity=q*1.6;laptopGroup.position.y=Math.sin(t*.85)*.14+.55;laptopGroup.rotation.y=.13*Math.sin(t*.4);camera.position.set(9+Math.sin(t*.32)*1.5,9,24);camera.lookAt(0,1.4,.5);renderer.render(scene,camera)}};
+return {canvas:renderer.domElement,draw(t,kind,content){paintScreen(displayCtx,displayCanvas,kind,content,t,false);displayTex.needsUpdate=true;let q=Math.min(1,Math.max(0,t/1.5));hinge.rotation.x=-Math.PI*.61*(q*q*(3-2*q));screenLight.intensity=q*1.6;laptopGroup.position.y=Math.sin(t*.85)*.14+.55;laptopGroup.rotation.y=.13*Math.sin(t*.4);camera.position.set(11+Math.sin(t*.32)*1.5,12,43);camera.lookAt(0,1.4,.5);renderer.render(scene,camera)}};
 }
 let phone,laptop;export function renderDevice(device,t,kind,content){const item=device==='Телефон'?(phone??=createphone()):(laptop??=createlaptop());item.draw(t,kind,content);return item.canvas}

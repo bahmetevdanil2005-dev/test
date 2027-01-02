@@ -43,7 +43,49 @@ const happ=(x,w,h,t,mode)=>{
  }
 };
 const spinner=(x,cx,cy,r,t,color='#fff')=>{x.lineCap='round';ring(x,cx,cy,r,color,t*7,4.2,r*.16)};
-const thumb=(x,px,py,w,h,i,title)=>{const g=x.createLinearGradient(px,py,px+w,py+h);g.addColorStop(0,`hsl(${i*67+250},65%,42%)`);g.addColorStop(1,`hsl(${i*67+320},70%,14%)`);rr(x,px,py,w,h,8,g);dot(x,px+w*.78,py+h*.38,h*.24,'#ffffff22');ui(x,title,px+w*.06,py+h*.72,h*.19,'#fff',900,'left',w*.86);rr(x,px+w-38,py+h-18,32,13,3,'#000c');ui(x,(8+i*7)+':0'+i,px+w-22,py+h-11,9,'#fff',600,'center')};
+// Каждый ролик получает свою иллюстрацию и тип композиции.
+const thumb=(x,px,py,w,h,i,title)=>{
+ const n=i%6,palettes=[['#132e45','#e4a95c'],['#211842','#795cd9'],['#244750','#ec9b4c'],['#1b4e58','#b4d6c6'],['#3a253c','#ec936d'],['#142f45','#59bad7']];
+ const [top,bottom]=palettes[n],g=x.createLinearGradient(0,py,0,py+h);g.addColorStop(0,top);g.addColorStop(1,bottom);
+ x.save();x.beginPath();x.roundRect(px,py,w,h,8);x.clip();x.fillStyle=g;x.fillRect(px,py,w,h);
+ const X=v=>px+w*v,Y=v=>py+h*v,poly=(points,color)=>{x.fillStyle=color;x.beginPath();points.forEach(([a,b],j)=>j?x.lineTo(X(a),Y(b)):x.moveTo(X(a),Y(b)));x.closePath();x.fill()};
+ const circ=(a,b,r,color)=>dot(x,X(a),Y(b),h*r,color);
+ if(n===0){
+  // Город на закате.
+  circ(.76,.27,.15,'#ffd88e');poly([[0,.72],[.17,.49],[.26,.55],[.38,.29],[.51,.60],[.65,.43],[.78,.57],[1,.37],[1,1],[0,1]],'#102434');
+  for(let k=0;k<8;k++){let a=.05+k*.13,hh=.22+(k%3)*.10;x.fillStyle=k%2?'#203c48':'#182f3a';x.fillRect(X(a),Y(.93-hh),w*.08,h*hh);for(let j=0;j<3;j++){x.fillStyle='#ffcf79';x.fillRect(X(a+.02),Y(.95-hh+j*.06),w*.012,h*.018)}}
+ }else if(n===1){
+  // Технология и схема.
+  x.save();x.strokeStyle='#98aaff55';x.lineWidth=Math.max(1,w*.008);for(let k=0;k<6;k++){x.beginPath();x.moveTo(X(.1),Y(.18+k*.12));x.lineTo(X(.92),Y(.18+k*.12));x.stroke()}x.restore();
+  rr(x,X(.52),Y(.18),w*.33,h*.55,Math.max(3,h*.04),'#121529');rr(x,X(.55),Y(.22),w*.27,h*.46,3,'#5544a2');
+  for(let j=0;j<3;j++)for(let k=0;k<3;k++)circ(.59+k*.09,.3+j*.14,.027,'#b4a1f3');
+  x.strokeStyle='#a5e8ff';x.lineWidth=Math.max(1,h*.025);x.beginPath();x.moveTo(X(.12),Y(.68));x.lineTo(X(.27),Y(.48));x.lineTo(X(.38),Y(.57));x.lineTo(X(.5),Y(.31));x.stroke();
+ }else if(n===2){
+  // Завод и линия производства.
+  poly([[0,.75],[.08,.75],[.08,.38],[.20,.38],[.20,.23],[.28,.23],[.28,.67],[.42,.51],[.52,.62],[.64,.49],[.74,.61],[.90,.47],[.96,.52],[.96,1],[0,1]],'#162a2c');
+  for(let k=0;k<6;k++){x.fillStyle='#f9c477';x.fillRect(X(.38+k*.085),Y(.70),w*.05,h*.075)}
+  circ(.74,.22,.11,'#ffd18d');
+ }else if(n===3){
+  // Горы, лес и река.
+  circ(.77,.22,.10,'#fff2c7');poly([[0,.72],[.23,.25],[.38,.57],[.58,.16],[.88,.67],[1,.52],[1,1],[0,1]],'#b2c8c0');
+  poly([[0,.8],[.27,.48],[.45,.75],[.65,.44],[1,.76],[1,1],[0,1]],'#28616a');
+  poly([[.46,1],[.66,.68],[.76,.66],[.63,1]],'#9cc9ce');
+ }else if(n===4){
+  // Рабочее место создателя.
+  rr(x,X(.10),Y(.13),w*.8,h*.68,Math.max(2,h*.05),'#1c1b29');rr(x,X(.14),Y(.18),w*.72,h*.54,3,'#4e6178');
+  rr(x,X(.18),Y(.23),w*.27,h*.22,3,'#e1a56f');circ(.315,.30,.055,'#594252');poly([[.23,.45],[.25,.36],[.38,.36],[.42,.45]],'#414c69');
+  for(let k=0;k<3;k++)rr(x,X(.50),Y(.25+k*.09),w*(.27-k*.05),h*.025,2,'#ced4d8');
+  rr(x,X(.18),Y(.54),w*.60,h*.07,3,'#283548');rr(x,X(.18),Y(.54),w*.39,h*.07,3,'#df8b77');
+ }else{
+  // Космос и орбиты.
+  for(let k=0;k<25;k++)circ((k*47%97)/100,(k*31%79)/100,.006+(k%3)*.002,'#d7f4ff');
+  circ(.67,.45,.30,'#317f9d');circ(.62,.38,.20,'#55bed2');
+  x.save();x.translate(X(.67),Y(.45));x.rotate(-.28);x.strokeStyle='#c9f4f2aa';x.lineWidth=Math.max(1,h*.025);x.beginPath();x.ellipse(0,0,w*.31,h*.15,0,0,Math.PI*2);x.stroke();x.restore();
+ }
+ const shade=x.createLinearGradient(0,Y(.35),0,Y(1));shade.addColorStop(0,'#0000');shade.addColorStop(1,'#000b');x.fillStyle=shade;x.fillRect(px,py,w,h);
+ if(w>250)ui(x,title,X(.06),Y(.77),h*.105,'#fff',800,'left',w*.80);
+ rr(x,px+w-38,py+h-19,32,14,3,'#000d');ui(x,(8+i*7)+':0'+i,px+w-22,py+h-12,9,'#fff',600,'center');x.restore();
+};
 const videos=['ИТОГИ ГОДА','КАК ЭТО РАБОТАЕТ','НА ЗАВОД БЕЗ ОПЫТА','ГОРЫ И РЕКИ','ПЕРВЫЙ ПРОЕКТ','НОВЫЕ ТЕХНОЛОГИИ'];
 const noNet=(x,px,py,w,h,t)=>{rr(x,px,py,w,h,8,'#000d');if(t<2.2)spinner(x,px+w/2,py+h/2,26,t);else{ui(x,'⚠',px+w/2,py+h/2-48,34,'#fff',500,'center');ui(x,'Нет подключения к интернету',px+w/2,py+h/2-6,17,'#fff',700,'center',w-30);button(x,px+w/2-65,py+h/2+20,130,34,'#fff','Повторить','#111',14)}};
 const tube=(x,w,h,t,fail)=>{
@@ -59,8 +101,11 @@ const tube=(x,w,h,t,fail)=>{
  }else{
   rr(x,0,56,w,244,0,'#000');if(fail&&t>.8)noNet(x,0,56,w,244,t-.8);else{ui(x,'2027',w/2,180,90,'#ffffff99',900,'center');rr(x,0,296,w,3,1,'#555');rr(x,0,296,w*Math.min(1,.1+t*.08),3,1,'#f00')}
   ui(x,'2027 будет особенным. Почему?',18,332,22,'#fff',800,'left',392);ui(x,'116 тыс. просмотров  1,6 тыс. отметок  ещё',18,362,14,'#aaa');dot(x,38,408,21,'#47627a');rr(x,70,390,78,36,18,'#272727');ui(x,'♢ ⌄',109,408,18,'#fff',600,'center');ui(x,'👍    👎    ↪    •••',w-18,408,19,'#fff',500,'right');
+  x.save();x.beginPath();x.rect(0,444,w,h-444);x.clip();
+  x.translate(0,-eo((t-2.8)/1.1)*285);
   rr(x,14,444,w-28,108,14,'#222');ui(x,'Комментарии 335',30,470,17,'#fff',800);dot(x,44,518,16,'#b9a8e8');ui(x,'Спасибо за позитивный разбор!',70,508,14,'#eee');ui(x,'Очень жду продолжение…',70,530,14,'#eee');
-  thumb(x,0,574,w,240,1,'2027 УДИВЛЯЕТ');dot(x,34,848,17,'#c9861f');ui(x,'Разбираюсь, что нас ждёт в 2027!',62,840,17,'#fff',700,'left',340);ui(x,'Канал · 271 тыс. · 12 дн. назад',62,866,13,'#aaa');
+  [1,3,5].forEach((item,i)=>{const y=574+i*330;thumb(x,0,y,w,230,item,videos[item]);dot(x,34,y+259,17,['#c9861f','#388a8c','#845bc2'][i]);ui(x,['Как это работает','Горы и реки','Новые технологии'][i],62,y+250,17,'#fff',700,'left',340);ui(x,'Канал · просмотр видео',62,y+276,13,'#aaa')});
+  x.restore();
  }
 };
 const browserError=(x,w,h,t,title,code,hint)=>{

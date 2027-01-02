@@ -1,7 +1,7 @@
 import * as THREE from 'https://unpkg.com/three@0.160.0/build/three.module.js';
 import { RoundedBoxGeometry } from 'https://unpkg.com/three@0.160.0/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { RoomEnvironment } from 'https://unpkg.com/three@0.160.0/examples/jsm/environments/RoomEnvironment.js';
-import { screens, paintExtra } from './screens.js?v=20270102-dino';
+import { screens, paintExtra } from './screens.js?v=20270103-thumbnails';
 function paintScreen(c,canvas,kind,content,t,phone){
 const w=canvas.width,h=canvas.height;
 c.clearRect(0,0,w,h);c.save();c.beginPath();c.roundRect(0,0,w,h,phone?106:68);c.clip();c.fillStyle='#080d17';c.fillRect(0,0,w,h);
@@ -147,7 +147,7 @@ const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserv
 renderer.setSize(900, 1600);
 renderer.setPixelRatio(1);
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 1.23;
+renderer.toneMappingExposure = 0.96;
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 
 
@@ -159,8 +159,8 @@ scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
 const keyLight = new THREE.DirectionalLight(0xffffff, 2.3);
 keyLight.position.set(10, 16, 12);
 scene.add(keyLight);
-const studioFill = new THREE.HemisphereLight(0xe4f0ff, 0x7d8ba5, 1.65);scene.add(studioFill);
-const frontal = new THREE.DirectionalLight(0xffffff,1.8);frontal.position.set(3,8,28);scene.add(frontal);
+const studioFill = new THREE.HemisphereLight(0xe0e8f4, 0x45495a, 0.85);scene.add(studioFill);
+const frontal = new THREE.DirectionalLight(0xffffff,0.8);frontal.position.set(3,8,28);scene.add(frontal);
 
 const rimLight = new THREE.DirectionalLight(0x7aa8ff, 1.6);
 rimLight.position.set(-14, 8, -12);
@@ -727,7 +727,7 @@ function makeDisplayTexture() {
 }
 
 /* ═════════════════════════ МАТЕРИАЛЫ ═══════════════════════ */
-const TITANIUM_COLOR = 0x9a9a9e;
+const TITANIUM_COLOR = 0x535b68;
 
 const bodyMat = new THREE.MeshPhysicalMaterial({
   color: TITANIUM_COLOR, metalness: 0.65, roughness: 0.38,
@@ -1043,8 +1043,8 @@ scene.traverse(object=>{
  if(!object.isMesh)return;
  for(const mat of (Array.isArray(object.material)?object.material:[object.material])){
   if(!mat?.isMeshPhysicalMaterial)continue;
-  mat.metalness=Math.min(mat.metalness,.35);mat.roughness=Math.max(mat.roughness,.74);
-  mat.clearcoat=0;mat.envMapIntensity=Math.min(mat.envMapIntensity,.45);mat.needsUpdate=true;
+  mat.metalness=Math.min(mat.metalness,.5);mat.roughness=Math.max(mat.roughness,.62);
+  mat.clearcoat=0;mat.envMapIntensity=Math.min(mat.envMapIntensity,.65);mat.needsUpdate=true;
  }
 });
 return {canvas:renderer.domElement,draw(t,kind,content,variant){paintScreen(displayCtx,displayCanvas,kind,content,t,true);displayTex.needsUpdate=true;const eased=x=>{x=Math.max(0,Math.min(1,x));return x*x*(3-2*x)};
@@ -1067,7 +1067,7 @@ const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserv
 renderer.setSize(900, 1600);
 renderer.setPixelRatio(1);
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 1.23;
+renderer.toneMappingExposure = 0.96;
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 
 
@@ -1079,8 +1079,8 @@ scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
 const keyLight = new THREE.DirectionalLight(0xffffff, 2.4);
 keyLight.position.set(10, 18, 12);
 scene.add(keyLight);
-const studioFill = new THREE.HemisphereLight(0xe4f0ff, 0x7d8ba5, 1.65);scene.add(studioFill);
-const frontal = new THREE.DirectionalLight(0xffffff,1.8);frontal.position.set(3,8,28);scene.add(frontal);
+const studioFill = new THREE.HemisphereLight(0xe0e8f4, 0x45495a, 0.85);scene.add(studioFill);
+const frontal = new THREE.DirectionalLight(0xffffff,0.8);frontal.position.set(3,8,28);scene.add(frontal);
 
 const rimLight = new THREE.DirectionalLight(0x88b4ff, 1.8);
 rimLight.position.set(-16, 10, -12);
@@ -1379,7 +1379,7 @@ function makeDisplayTexture() {
 
 /* ═════════════════════════ МАТЕРИАЛЫ ═══════════════════════ */
 const aluminumMat = new THREE.MeshPhysicalMaterial({
-  color: 0x8a8a90, metalness: 0.68, roughness: 0.39,
+  color: 0x646a76, metalness: 0.68, roughness: 0.39,
   clearcoat: 0.45, clearcoatRoughness: 0.15, envMapIntensity: 1.35,
 });
 const keyMat = new THREE.MeshPhysicalMaterial({
@@ -1633,8 +1633,8 @@ scene.traverse(object=>{
  if(!object.isMesh)return;
  for(const mat of (Array.isArray(object.material)?object.material:[object.material])){
   if(!mat?.isMeshPhysicalMaterial)continue;
-  mat.metalness=Math.min(mat.metalness,.35);mat.roughness=Math.max(mat.roughness,.74);
-  mat.clearcoat=0;mat.envMapIntensity=Math.min(mat.envMapIntensity,.45);mat.needsUpdate=true;
+  mat.metalness=Math.min(mat.metalness,.5);mat.roughness=Math.max(mat.roughness,.62);
+  mat.clearcoat=0;mat.envMapIntensity=Math.min(mat.envMapIntensity,.65);mat.needsUpdate=true;
  }
 });
 return {canvas:renderer.domElement,draw(t,kind,content,variant){paintScreen(displayCtx,displayCanvas,kind,content,t,false);displayTex.needsUpdate=true;let q=Math.min(1,Math.max(0,t/1.5));q=q*q*(3-2*q);const mode=variant%4;

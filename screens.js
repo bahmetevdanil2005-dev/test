@@ -1,0 +1,104 @@
+/* Экраны Happ, YouTube и ошибок связи. Телефон рисуется в поле 428×918, ноутбук в 800×500. */
+const clamp=v=>Math.max(0,Math.min(1,v)),eo=v=>1-(1-clamp(v))**3;
+const rr=(x,a,b,w,h,r,f)=>{if(w<=0||h<=0)return;x.beginPath();x.roundRect(a,b,w,h,r);x.fillStyle=f;x.fill()};
+const dot=(x,a,b,r,f)=>{if(r<=0)return;x.beginPath();x.arc(a,b,r,0,7);x.fillStyle=f;x.fill()};
+const line=(x,a,b,p,w,f)=>{x.strokeStyle=f;x.lineWidth=w;x.lineCap='round';x.beginPath();x.moveTo(...a);x.lineTo(a[0]+(b[0]-a[0])*p,a[1]+(b[1]-a[1])*p);x.stroke()};
+const ui=(x,t,a,b,size,color,weight=500,align='left',max=400)=>{x.font=weight+' '+size+'px system-ui,sans-serif';x.fillStyle=color;x.textAlign=align;x.textBaseline='middle';x.fillText(t,a,b,max)};
+const wrap=(x,t,size,w)=>{x.font='500 '+size+'px system-ui,sans-serif';const out=[''];for(const word of t.split(' ')){const n=out.at(-1)?out.at(-1)+' '+word:word;x.measureText(n).width>w&&out.at(-1)?out.push(word):out[out.length-1]=n}return out};
+const typed=(t,from,e,d)=>t.slice(0,Math.ceil(t.length*clamp((e-from)/d)));
+const tap=(x,a,b,q)=>{if(q<=0||q>=1)return;x.save();x.globalAlpha=1-q;dot(x,a,b,18+q*46,'#8884');dot(x,a,b,18,'#fffc');x.restore()};
+const button=(x,a,b,w,h,fill,label,color='#fff',size=18)=>{rr(x,a,b,w,h,h/2,fill);ui(x,label,a+w/2,b+h/2,size,color,700,'center',w-16)};
+/* ---------- Экраны по образцу: Happ, YouTube и ошибки связи ---------- */
+const flag=(x,id,px,py,r=15)=>{const F={at:['#d52b1e','#fff','#d52b1e'],fr:['#0055a4','#fff','#ef4135',1],nl:['#ae1c28','#fff','#21468b'],de:['#111','#d00','#fc0'],pl:['#fff','#fff','#dc143c']};
+ x.save();x.beginPath();x.arc(px,py,r,0,7);x.clip();
+ if(F[id]){const [a,b,c,v]=F[id];[a,b,c].forEach((col_,i)=>v?rr(x,px-r+i*r*2/3,py-r,r*2/3+1,r*2,0,col_):rr(x,px-r,py-r+i*r*2/3,r*2,r*2/3+1,0,col_))}
+ else{const se=id==='se';rr(x,px-r,py-r,r*2,r*2,0,se?'#006aa7':'#fff');rr(x,px-r*.45,py-r,r*.4,r*2,0,se?'#fecc00':'#003580');rr(x,px-r,py-r*.2,r*2,r*.4,0,se?'#fecc00':'#003580')}
+ x.restore()};
+const servers=[['at','Австрия'],['fr','Франция'],['se','Швеция'],['fi','Финляндия'],['nl','Нидерланды'],['de','Германия'],['pl','Польша']];
+const clockText=t=>'0:27:'+String(14+Math.floor(t)%45).padStart(2,'0');
+const ring=(x,cx,cy,r,color,start=0,len=6.283,width=2)=>{x.strokeStyle=color;x.lineWidth=width;x.beginPath();x.arc(cx,cy,r,start,start+len);x.stroke()};
+const power=(x,cx,cy,r,color)=>{x.lineCap='round';ring(x,cx,cy,r,color,-1.1,5.35,r*.24);line(x,[cx,cy-r*1.25],[cx,cy-r*.25],1,r*.24,color)};
+const happ=(x,w,h,t,mode)=>{
+ const desk=w>600,done=t>2.4,wait=t>.9&&!done,ok=mode==='ok',good=ok&&(done||t<=.9),bad=!ok&&done,accent=bad?'#ff4d61':'#7b70f5';
+ const label=good?'ПОДКЛЮЧЁН':wait?'ПОДКЛЮЧЕНИЕ…':bad?'НЕТ СОЕДИНЕНИЯ':'ОТКЛЮЧЁН';
+ const orb=(cx,cy,r,face_,ink)=>{ring(x,cx,cy,r*1.45,desk?'#33334a':'#d5d5dc');ring(x,cx,cy,r*1.2,bad?'#ff4d6166':desk?'#3a3f55':'#e2e2e8',0,6.283,r*.16);
+  if(wait)ring(x,cx,cy,r*1.2,accent,t*6,1.7,5);dot(x,cx,cy,r,face_);power(x,cx,cy-r*.28,r*.16,accent);ui(x,label,cx,cy+r*.2,desk?12:18,ink,700,'center',r*1.8);if(good)ui(x,clockText(t),cx,cy+r*.48,desk?13:20,desk?'#eee':'#111',600,'center')};
+ if(!desk){
+  rr(x,0,0,w,h,0,'#eeeef1');ui(x,'⚙',40,96,36,'#111',500,'center');ui(x,'+',w-40,96,44,'#111',300,'center');
+  orb(w/2,240,88,'#fafafa',bad?accent:'#8a80e8');tap(x,w/2,240,(t-.7)/.5);
+  ui(x,'Проверить текущее соединение',24,400,16,'#555');ui(x,'Скрыть все',w-24,400,16,'#555',500,'right');
+  rr(x,18,420,w-36,h-420,18,'#fff');ui(x,'⌄  🦖 Dino | @dino_vpnbot',32,448,21,'#111',800,'left',270);ui(x,'↻  ◔  •••',w-32,448,20,'#667',600,'right');ui(x,'Автообновление — 1 ч.',58,474,13,'#999');
+  rr(x,18,490,w-36,38,0,'#eef0ff');rr(x,78,498,140,22,11,'#fff');ui(x,'38 GB/∞',148,510,13,'#222',700,'center');ui(x,'Истекает: 28.01.2027',232,510,12,'#222',600,'left',140);ui(x,'➤',w-36,510,18,'#2a9bd8',700,'center');
+  ['📱 LTE обходы не гарантированы 👇','📺 — YouTube без рекламы','🛟 — запасные локации','🤖 Поддержка @dino_vpnbot'].forEach((v,i)=>ui(x,v,w/2,542+i*18,12,'#222',600,'center',380));
+  servers.forEach(([id,name],i)=>{const y=614+i*62;if(y>h-30)return;const sel=id==='fi';rr(x,18,y,w-36,61,0,sel?(bad?'#ffecee':'#eef0ff'):'#fafafa');if(sel)rr(x,18,y,4,61,2,accent);flag(x,id,50,y+31);ui(x,name,82,y+21,19,'#111',700);ui(x,'VLESS | TCP | Reality | JSON',82,y+45,14,'#888');if(bad)ui(x,'n/a',w-36,y+31,16,'#ff4d61',700,'right')});
+ }else{
+  rr(x,0,0,w,h,0,'#1b1b1d');ui(x,'H  Happ 4.8.17',10,11,11,'#ddd');ui(x,'—   ▢   ✕',w-14,11,12,'#bbb',500,'right');
+  ['→','⊞','◎','⚙','⌁','▣'].forEach((v,i)=>{if(i===2){rr(x,4,100,30,30,6,'#000');rr(x,2,108,3,14,1,'#7b70f5')}ui(x,v,19,45+i*35,17,'#ddd',500,'center')});
+  ui(x,'Серверы',46,48,20,'#fff',700);rr(x,46,66,340,28,4,'#222226');ui(x,'Введите текст для поиска',56,81,12,'#999');ui(x,'⌕',374,80,17,'#ccc',500,'center');
+  rr(x,46,104,366,80,6,'#33333d');ui(x,'🦖 Dino | @dino_vpnbot',60,120,14,'#fff',700);ui(x,'38GB / ∞   ·   Истекает: 28.01.2027',60,142,11,'#ccc');ui(x,'📺 — YouTube без рекламы · 🛟 — запасные',229,168,11,'#ccc',500,'center');
+  servers.forEach(([id,name],i)=>{const y=186+i*45,sel=id==='fi';rr(x,46,y,366,44,0,sel?'#474749':'#28282a');if(sel)rr(x,46,y,3,44,1,accent);flag(x,id,66,y+22,10);ui(x,name,84,y+15,13,'#fff',600);ui(x,'VLESS / TCP / REALITY / JSON',84,y+33,9,'#aaa');if(bad)ui(x,'n/a',400,y+22,12,'#ff4d61',700,'right')});
+  rr(x,430,26,w-430,h-26,0,'#202026');rr(x,w-100,40,88,26,4,'#444448');ui(x,'TUN · Xray  ⌄',w-56,54,11,'#eee',600,'center');
+  orb(615,160,62,'#262a3d','#bbb');tap(x,615,160,(t-.7)/.5);flag(x,'fi',615,378,18);ui(x,'Финляндия',615,412,14,'#fff',500,'center');rr(x,518,434,194,32,5,'#7b70f5');ui(x,bad?'Повторить':'Тест пинга',615,451,13,'#fff',600,'center');
+  if(bad){rr(x,470,250,290,70,10,'#3a2229');ui(x,'⚠ Не удалось подключиться',615,274,15,'#ff8a96',700,'center');ui(x,'Сервер не отвечает (timeout)',615,300,12,'#ddd',500,'center')}
+ }
+};
+const spinner=(x,cx,cy,r,t,color='#fff')=>{x.lineCap='round';ring(x,cx,cy,r,color,t*7,4.2,r*.16)};
+const thumb=(x,px,py,w,h,i,title)=>{const g=x.createLinearGradient(px,py,px+w,py+h);g.addColorStop(0,`hsl(${i*67+250},65%,42%)`);g.addColorStop(1,`hsl(${i*67+320},70%,14%)`);rr(x,px,py,w,h,8,g);dot(x,px+w*.78,py+h*.38,h*.24,'#ffffff22');ui(x,title,px+w*.06,py+h*.72,h*.19,'#fff',900,'left',w*.86);rr(x,px+w-38,py+h-18,32,13,3,'#000c');ui(x,(8+i*7)+':0'+i,px+w-22,py+h-11,9,'#fff',600,'center')};
+const videos=['ИТОГИ ГОДА','КАК ЭТО РАБОТАЕТ','НА ЗАВОД БЕЗ ОПЫТА','ГОРЫ И РЕКИ','ПЕРВЫЙ ПРОЕКТ','НОВЫЕ ТЕХНОЛОГИИ'];
+const noNet=(x,px,py,w,h,t)=>{rr(x,px,py,w,h,8,'#000d');if(t<2.2)spinner(x,px+w/2,py+h/2,26,t);else{ui(x,'⚠',px+w/2,py+h/2-48,34,'#fff',500,'center');ui(x,'Нет подключения к интернету',px+w/2,py+h/2-6,17,'#fff',700,'center',w-30);button(x,px+w/2-65,py+h/2+20,130,34,'#fff','Повторить','#111',14)}};
+const tube=(x,w,h,t,fail)=>{
+ rr(x,0,0,w,h,0,'#0f0f0f');
+ if(w>600){
+  rr(x,0,0,w,22,0,'#1b2433');rr(x,40,3,110,19,6,'#35435c');ui(x,'▶ YouTube',50,13,10,'#fff');rr(x,0,22,w,22,0,'#35435c');rr(x,90,24,w-180,18,9,'#1b2433');ui(x,'youtube.com',104,33,10,'#ddd');ui(x,'‹  ›  ↻',14,33,14,'#bbb');
+  ui(x,'YouTube',40,62,17,'#fff',800);ui(x,'☰',18,62,15,'#fff',500,'center');rr(x,250,50,270,25,12,'#222');ui(x,'Поиск',264,63,11,'#999');ui(x,'⌕',502,62,16,'#fff',500,'center');rr(x,w-130,50,70,25,12,'#272727');ui(x,'+ Создать',w-95,63,11,'#fff',700,'center');dot(x,w-26,62,11,'#6a3ab2');
+  ['⌂  Главная','⟐  Shorts','◉  Вы','↺  История','≡  Плейлисты','◷  Смотреть позже','▤  Подписки'].forEach((v,i)=>{if(!i)rr(x,8,84,96,24,8,'#272727');ui(x,v,16,96+i*28,11,'#fff',i?500:700,'left',90)});
+  ['Все','Подкасты','Видеоигры','Туризм','Ремесла','Новое для вас'].forEach((v,i)=>button(x,116+i*90,84,84,22,i?'#272727':'#fff',v,i?'#fff':'#111',10));
+  videos.forEach((v,i)=>{const px=116+i%3*226,py=116+Math.floor(i/3)*176;if(fail&&t>.6){rr(x,px,py,214,118,8,'#272727');rr(x,px+30,py+128,170,10,4,'#272727')}else{x.globalAlpha=eo((t-i*.12)/.4);thumb(x,px,py,214,118,i,v);dot(x,px+11,py+136,10,`hsl(${i*80},55%,50%)`);ui(x,'Разбор: '+v.toLocaleLowerCase('ru-RU'),px+28,py+132,11,'#fff',700,'left',182);ui(x,'Канал · 115 тыс. · 2 дн. назад',px+28,py+148,9,'#aaa');x.globalAlpha=1}});
+  if(fail&&t>.9)noNet(x,250,150,380,200,t-.6);
+  rr(x,0,h-26,w,26,0,'#1d2430');['⊞','⌕','✈','▣','◉'].forEach((v,i)=>ui(x,v,w/2-60+i*30,h-13,14,'#7cc4ff',700,'center'));ui(x,'РУС  11:46',w-12,h-13,10,'#fff',500,'right');
+ }else{
+  rr(x,0,56,w,244,0,'#000');if(fail&&t>.8)noNet(x,0,56,w,244,t-.8);else{ui(x,'2027',w/2,180,90,'#ffffff99',900,'center');rr(x,0,296,w,3,1,'#555');rr(x,0,296,w*Math.min(1,.1+t*.08),3,1,'#f00')}
+  ui(x,'2027 будет особенным. Почему?',18,332,22,'#fff',800,'left',392);ui(x,'116 тыс. просмотров  1,6 тыс. отметок  ещё',18,362,14,'#aaa');dot(x,38,408,21,'#47627a');rr(x,70,390,78,36,18,'#272727');ui(x,'♢ ⌄',109,408,18,'#fff',600,'center');ui(x,'👍    👎    ↪    •••',w-18,408,19,'#fff',500,'right');
+  rr(x,14,444,w-28,108,14,'#222');ui(x,'Комментарии 335',30,470,17,'#fff',800);dot(x,44,518,16,'#b9a8e8');ui(x,'Спасибо за позитивный разбор!',70,508,14,'#eee');ui(x,'Очень жду продолжение…',70,530,14,'#eee');
+  thumb(x,0,574,w,240,1,'2027 УДИВЛЯЕТ');dot(x,34,848,17,'#c9861f');ui(x,'Разбираюсь, что нас ждёт в 2027!',62,840,17,'#fff',700,'left',340);ui(x,'Канал · 271 тыс. · 12 дн. назад',62,866,13,'#aaa');
+ }
+};
+const browserError=(x,w,h,t,title,code,hint)=>{
+ const desk=w>600,m=desk?110:32,top=desk?60:150;rr(x,0,0,w,h,0,'#fff');rr(x,0,desk?0:52,w,44,0,'#eceef1');rr(x,60,desk?8:60,w-120,28,14,'#fff');ui(x,'example-site.ru',76,desk?22:74,14,'#333');ui(x,'↻',w-36,desk?23:75,20,'#555',600,'center');
+ if(t<1.4){rr(x,0,desk?44:96,w*(t/1.7),4,2,'#1a73e8');spinner(x,w/2,h/2,26,t,'#1a73e8');return}
+ rr(x,m,top+20,44,56,5,'#9aa0a6');ui(x,':(',m+22,top+50,22,'#fff',800,'center');ui(x,title,m,top+120,desk?28:24,'#202124',700,'left',w-m*2);
+ wrap(x,hint,17,w-m*2).forEach((r,i)=>ui(x,r,m,top+166+i*26,17,'#5f6368'));ui(x,code,m,top+250,13,'#80868b');button(x,m,top+280,160,42,'#1a73e8','Перезагрузить','#fff',15)};
+const stuck=(x,w,h,t)=>{rr(x,0,0,w,h,0,'#eef2f5');rr(x,0,0,w,130,0,'#fff');spinner(x,38,88,11,t,'#2a9bd8');ui(x,'Ожидание сети…',62,88,22,'#111',800);
+ rr(x,90,h-330,w-110,64,18,'#d9fdd3');ui(x,'Отправляю вам макет',110,h-298,19,'#111');if(t<3){ring(x,w-42,h-285,7,'#888');line(x,[w-42,h-285],[w-42,h-291],1,2,'#888')}else{const s=Math.sin(t*40)*5*Math.max(0,3.5-t);dot(x,62+s,h-298,17,'#ff3b30');ui(x,'!',62+s,h-297,21,'#fff',900,'center');ui(x,'Не отправлено. Нет соединения',w-20,h-246,15,'#d92d20',700,'right')}
+ rr(x,16,h-100,w-32,58,29,'#fff');ui(x,'Сообщение',40,h-71,18,'#999')};
+const wifi=(x,w,h,t)=>{rr(x,0,0,w,h,0,'#f2f2f7');ui(x,'Wi-Fi',24,110,38,'#111',800);rr(x,18,160,w-36,90,18,'#fff');ui(x,'Домашняя сеть',40,190,21,'#111',600);const bad=t>1.6;
+ ui(x,bad?'Без доступа к интернету':'Подключение…',40,222,16,bad?'#ff9500':'#888',600);if(bad){ui(x,'⚠',w-48,205,30,'#ff9500',600,'center')}else spinner(x,w-48,205,13,t,'#888');
+ ['Сеть соседей','Кафе на углу','Гостевая'].forEach((v,i)=>{rr(x,18,280+i*66,w-36,64,14,'#fff');ui(x,v,40,312+i*66,19,'#111');ui(x,'🔒',w-46,312+i*66,16,'#888',500,'center')})};
+const scr={
+ offline:['Нет интернета (мини-игра)',(x,w,h,t)=>{rr(x,0,0,w,h,0,'#fff');const y=h*.52,jx=(t*330)%(w+80),ox=w+40-jx,jump=Math.max(0,1-Math.abs(ox-90)/95)*75;
+  // свой персонаж: робот с вилкой
+  const ry=y-jump-54;rr(x,66,ry,48,40,12,'#444');dot(x,80,ry+18,6,'#7df9ff');dot(x,101,ry+18,6,'#7df9ff');rr(x,88,ry-16,4,16,2,'#444');dot(x,90,ry-18,6,'#ff5a5f');
+  const leg=jump?0:Math.sin(t*22)*7;rr(x,74,ry+40,9,14+leg,3,'#444');rr(x,98,ry+40,9,14-leg,3,'#444');
+  rr(x,ox,y-40,18,40,4,'#777');rr(x,20,y,w-40,3,1,'#999');ui(x,'Нет подключения к интернету',30,y+60,24,'#222',700,'left',w-60);ui(x,'Проверьте сеть и повторите попытку',30,y+98,17,'#777',500,'left',w-60);button(x,30,y+130,170,48,'#1a73e8','Обновить')}],
+ term:['Терминал: смена сервера',(x,w,h,t)=>{rr(x,0,0,w,h,0,'#0b0e14');['#ff5f57','#febc2e','#28c840'].forEach((v,i)=>dot(x,28+i*24,62,7,v));ui(x,'терминал — демонстрация',w/2,96,14,'#6b7280',500,'center');
+  [['$ vpn connect server-1','#e5e7eb'],['✗ timeout: сервер не отвечает','#ff6b6b'],['$ vpn list','#e5e7eb'],['  server-2  48 ms','#9ca3af'],['$ vpn connect server-2','#e5e7eb'],['✓ подключено','#4ade80']].forEach(([v,color],i)=>{x.font='600 19px monospace';x.fillStyle=color;x.textAlign='left';x.fillText(typed(v,.3+i*.65,t,.45),24,140+i*40,w-40)})}]
+};
+const browser=(title,code,hint)=>(x,w,h,t)=>browserError(x,w,h,t,title,code,hint);
+export const screens={
+ x_happok:(x,w,h,t)=>happ(x,w,h,t,'ok'),
+ x_happfail:(x,w,h,t)=>happ(x,w,h,t,'fail'),
+ x_youtube:(x,w,h,t)=>tube(x,w,h,t,false),
+ x_youtubefail:(x,w,h,t)=>tube(x,w,h,t,true),
+ x_offline:scr.offline[1],
+ x_terminal:scr.term[1],
+ x_timeout:browser('Не удаётся получить доступ к сайту','ERR_CONNECTION_TIMED_OUT','Сервер слишком долго не отвечает. Проверьте подключение.'),
+ x_dns:browser('Сайт не найден','DNS_PROBE_FINISHED_NXDOMAIN','Не удалось найти IP-адрес сервера.'),
+ x_502:browser('502 Bad Gateway','HTTP ERROR 502','Сервер временно недоступен. Попробуйте позже.'),
+ x_stuck:stuck,
+ x_wifi:wifi
+};
+const dark=['x_happok','x_happfail','x_youtube','x_youtubefail','x_terminal'];
+export function paintExtra(c,w,h,kind,t,phone){
+ const base=phone?428:800,k=w/base,H=h/k;c.scale(k,k);screens[kind](c,base,H,t);
+ if(phone){const ink=kind.startsWith('x_youtube')||kind==='x_terminal'?'#fff':'#111';ui(c,'11:53',54,30,17,ink,700,'center');rr(c,base-64,23,30,14,4,ink);rr(c,base/2-62,12,124,36,18,'#000')}
+}

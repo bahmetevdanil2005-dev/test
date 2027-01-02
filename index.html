@@ -385,6 +385,7 @@ function makeSegment(type,part,a,voice,last){
  let d=voice?voice.end-voice.start:spoken;
  // С озвучкой часы задаёт исходная запись, включая её естественные паузы.
  if(!voice){
+  if(type==='subBranches')d=n*.72+.36;
   if(arc)d=(1+2.5*Math.max(1,n-1))/rate;
   if(ball)d=Math.min(2.9+Math.max(0,n-2)*.4,.8+n*.68)/rate;
   if(type==='run')d=runStart(n-1)+1.08;
@@ -394,6 +395,7 @@ function makeSegment(type,part,a,voice,last){
  const cues=units.map((unit,i)=>{
   let start=marks[unit.start].start;
   if(!voice){
+   if(type==='subBranches')start=i*.72;
    if(arc)start=i?threadStep(d*rate,n)*(i-1+.65)/rate:0;
    if(ball)start=(.4+i*ballStep(d*rate,n))/rate;
    if(type==='run')start=runStart(i);
@@ -496,7 +498,7 @@ function direct(){
  if(Object.values(reserved).some(n=>n>2))planError='Одну стилизованную анимацию можно использовать в ролике не более двух раз.';
  let last=null;
  scenes=lines.map((line,i)=>{
-  const plain=line.replace(/[\[\]]/g,''),parts=captionParts(line),chosen=wordIds.includes(choices[i])?'subWord':pool.includes(choices[i])?choices[i]:null;
+  const plain=line.replace(/[\[\]]/g,''),parts=choices[i]==='subBranches'?[line]:captionParts(line),chosen=wordIds.includes(choices[i])?'subWord':pool.includes(choices[i])?choices[i]:null;
   const listText=plain.includes(':')?plain.split(':').slice(1).join(':'):'',listItems=listText.split(/[,;]+/).map(x=>x.trim()).filter(Boolean);
   const isList=listItems.length>=2||plain.split(/[,;]+/).filter(x=>x.trim()).length>=3||/(?:^|\s)1[.)]\s.+(?:^|\s)2[.)]\s|перв(?:ый|ое|ая|ым).+втор(?:ой|ое|ая|ым)/i.test(plain);
   const audienceIndex=parts.findIndex((part,j)=>/[?？]/.test(part)||/(?:^|[^\p{L}])(?:напишите|расскажите|поделитесь|комментируйте|пишите|ответьте)(?=$|[^\p{L}])/iu.test(part)||(j===0&&/^(?:вы|вам|вас|ты|тебе|тебя|готовы|готов|готова)(?=$|[^\p{L}])/iu.test(part.replace(/[\[\]]/g,''))));
@@ -561,7 +563,7 @@ function direct(){
    if(!voiced&&infographicsCatalog.has(s.infographic.id)&&!s.infographic.captions?.has(last.raw)&&chartCopy(last.raw)===last.raw&&/\d/.test(last.raw))s.d=Math.max(s.d,last.until+.58);
   }
     // Сюжетная инфографика занимает весь кадр: иконки и фото её не перекрывают.
-  if(s.infographic?.pack){s.icons=[];s.materials=[];s.shots=[]}
+  if(s.infographic?.pack||s.type==='subBranches'){s.icons=[];s.materials=[];s.shots=[]}
   else{timeIcons(s,sceneIndex);timeMaterials(s);planMaterialTrack(s)}
 
  });
@@ -580,7 +582,7 @@ function direct(){
 function scriptLibrary(){
  const names=ids=>ids.map(id=>({id,name:animationNames[id]}));
  return {
-  subtitles:names(animationGroups['Субтитры']),accents:names(animationGroups['Акцент текста']),
+  subtitles:names(semanticSubtitles),accents:names(animationGroups['Акцент текста']),
   infographics:names(animationGroups['Инфографика'].filter(id=>id!=='object'&&!id.startsWith('vizx'))).map(x=>({...x,group:infographicsCatalog.get(x.id)?.group||'Классика',auto:sceneCharts.includes(x.id)})),
   icons:names(animationGroups['Иконки']),photos:photoStyles.map(({id,name,count})=>({id,name,count})),
   backgrounds:names(BG.map((_,i)=>'bg'+i)),transitions:names(transitionIds),brand:names(animationGroups['Бренд'])
@@ -611,7 +613,7 @@ function acceptScriptPlans(segments){
 }
 async function analyzeScript(){
  const url=$('worker').value.trim().replace(/\/+$/,''),script=$('script').value,lines=script.split('\n').map(x=>x.trim()).filter(Boolean).slice(0,16);if(!url||!lines.length)throw Error('Укажите адрес воркера и введите сценарий.');
- const ids=animationGroups['Субтитры'],descriptions={subWord:'Обычное слово за словом — основной выбор',run:'Бегущая строка только для сильного хука',...Object.fromEntries(hookIds.filter(id=>id!=='run').map(id=>[id,hookNames[id]+' — только первая реплика'])),subBall:'Кружок для вопроса зрителю',subBallUp:'Кружок вверх для вопроса или обращения к зрителю',subBallDown:'Кружок вниз для вопроса или обращения к зрителю',subArcRight:'Нить для перечисления',subArcLeft:'Нить для перечисления',subArcDown:'Нить вниз для последовательных этапов',subArcCircle:'Круговая нить для связанных пунктов'};
+ const ids=semanticSubtitles,descriptions={subWord:'Обычное слово за словом — основной выбор',run:'Бегущая строка только для сильного хука',...Object.fromEntries(hookIds.filter(id=>id!=='run').map(id=>[id,hookNames[id]+' — только первая реплика'])),subBall:'Кружок для вопроса зрителю',subBallUp:'Кружок вверх для вопроса или обращения к зрителю',subBallDown:'Кружок вниз для вопроса или обращения к зрителю',subArcRight:'Нить для перечисления',subArcLeft:'Нить для перечисления',subArcDown:'Нить вниз для последовательных этапов',subArcCircle:'Круговая нить для связанных пунктов'};
  const catalog={...scriptLibrary(),subtitles:ids.map(id=>({id,name:descriptions[id]||animationNames[id]})),infographics:sceneCharts.filter(id=>!id.startsWith('vizx')).map(id=>({id,name:animationNames[id]})),transitions:transitionIds.map(id=>({id,name:TRANSITIONS[id].name}))},fragments=lines.map(captionParts);
  const response=await fetch(url+'/direct',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({scenes:lines,fragments,catalog})});const data=await response.json();if(!response.ok)throw Error(data.error||'HTTP '+response.status);if(script!==$('script').value)throw Error('Сценарий изменился во время анализа.');
  if(!Array.isArray(data.scenes))throw Error('Воркер не вернул план.');const plan=[];data.scenes.forEach(x=>{if(Number.isInteger(x.index)&&x.index>=0&&x.index<lines.length&&ids.includes(x.visual)&&Number.isInteger(x.fragment)&&x.fragment>=0&&x.fragment<fragments[x.index].length&&Number.isFinite(x.confidence)){plan[x.index]={graphicLabels:x.confidence>=.8&&Array.isArray(x.graphicLabels)?x.graphicLabels:[],graphicTitle:x.confidence>=.8?x.graphicTitle:'',transition:x.confidence>=.8&&transitionIds.includes(x.transition)?x.transition:null,visual:x.confidence>=.8?x.visual:'subWord',fragment:x.fragment,infographic:x.confidence>=.8&&typeof x.infographic==='string'?x.infographic:'',items:x.confidence>=.8&&Array.isArray(x.items)?x.items:[],accent:x.confidence>=.8&&typeof x.accent==='string'&&!/\s/.test(x.accent.trim())?x.accent.trim():''}}});
@@ -783,7 +785,9 @@ function renderSceneText(c,s,u,layout){
   c.translate(W/2,H/2);c.scale(scale,scale);c.translate(-W/2,-H/2);
  }
  const voice=segment.voice;
- if(segment.type==='subWord'){
+ if(segment.type==='subBranches'){
+  T.subBranches(c,{d:segment.d,branchCues:segment.cues},local);
+ }else if(segment.type==='subWord'){
   const cue=segment.cues.find(k=>local>=k.at&&local<k.until);
   if(cue)drawWord(c,s.wordFx,cue.text.toLocaleUpperCase('ru-RU'),local-cue.at,cue.until-cue.at,s.dark);
  }else{
@@ -799,7 +803,7 @@ function chartLift(s,u){
  if(s.infographic.mock)return sm((u-start+.18)/.18)*sm((s.infographic.end-u)/.28);
  return start<.35?1:sm((u-start+.34)/.34);
 }
-const travelCaption=id=>id.startsWith('subArc')||id.startsWith('subBall');
+const travelCaption=id=>id==='subBranches'||id.startsWith('subArc')||id.startsWith('subBall');
 let travelRig;
 function backgroundMotion(c,s,u){
  let x=0,y=0;
@@ -833,6 +837,11 @@ function travelBackground(c,s,view,t){
  }else BG[s.background][2](c,t,view);
 }
 function paintBackground(c,s,u){
+ if(s.type==='subBranches'){
+  const night=c.createRadialGradient(330,640,25,360,640,650);
+  night.addColorStop(0,'#100906');night.addColorStop(.55,'#050303');night.addColorStop(1,'#000');
+  fill(c,night);return;
+ }
  c.save();
  const motion=s.preview?travelCaption(s.type):s.segments?.some(seg=>travelCaption(seg.type));
  if(motion)travelBackground(c,s,backgroundMotion(c,s,u),s.a+u);
@@ -3732,8 +3741,110 @@ function wordPreview(c,s,u){
 }
 T.subWord=wordPreview;
 wordIds.forEach((id,i)=>{animationNames[id]=wordNames[i];T[id]=wordPreview});
-const subtitleGroups={'Одно слово':wordIds,'Хуки':hookIds,'Стилизованные':['subArcRight','subArcLeft','subArcCircle','subArcDown','subBall','subBallUp','subBallDown']};
+// Камера движется по одной строке в мировых координатах. Развилки
+// привязаны к началу слов, все слои восстанавливаются при перемотке.
+animationNames.subBranches='Ветви фраз';
+const branchDemo='Каждое слово открывает целый мир новых историй';
+const branchOptions=[
+ ['В самом начале','Однажды утром','Если представить','Может быть'],
+ ['решение','мгновение','письмо','воспоминание'],
+ ['остаётся с нами','меняет маршрут','звучит по-своему','превращается в мысль'],
+ ['путь домой','другую сторону','нам дверь','новую главу'],
+ ['город огней','океан возможностей','лес чудес','день впереди'],
+ ['за пределами сна','среди звёзд','забытых имён','внутри нас'],
+ ['встреч','открытий','возможностей','начинаний']
+];
+function branchLayout(c,cues,line){
+ const fontFor=n=>'bold '+n+'px Georgia, "Times New Roman", serif';
+ let x=0;
+ c.font=fontFor(105);
+ const nodes=cues.map((cue,i)=>{
+  const width=Math.min(483,c.measureText(cue.text).width),node={...cue,x,width};
+  x+=width+58;
+  return node;
+ });
+ const pool=line===branchDemo?[]:scenes.flatMap(s=>s.line.replace(/[\[\]]/g,'').split(/[,;.!?]+/)).map(v=>v.trim()).filter(Boolean);
+ const stems=['а если','что будет дальше','в другой раз','всё начинается','может быть','по ту сторону','в этот момент','однажды','следующий шаг','что если','там, где','другая история'];
+ for(const [i,node] of nodes.entries()){
+  const options=line===branchDemo?branchOptions[i]:null;
+  node.twigs=Array.from({length:4},(_,j)=>{
+   if(options)return options[j];
+   const k=i*4+j*3,phrase=pool[(i+j+1)%pool.length]||line;
+   const words=phrase.split(/\s+/),start=(i+j+1)%words.length;
+   const part=words.slice(start,start+4).join(' ');
+   return j%2&&part!==node.text&&part.length>5?part:stems[(k+i)%stems.length];
+  });
+ }
+ return {nodes,fontFor};
+}
+T.subBranches=(c,s,u)=>{
+ const cues=s.branchCues;if(!cues?.length)return;
+ const {nodes,fontFor}=cues.layout??=branchLayout(c,cues,cues.map(k=>k.text).join(' '));
+ const last=nodes.length-1,idx=Math.max(0,nodes.findLastIndex(w=>u>=w.at)),node=nodes[idx];
+ const start=node.at,end=nodes[idx+1]?.at??s.d,span=Math.max(.001,end-start);
+ const f=clamp((u-start)/span),move=sm(1-(end-u)/Math.min(.52,span*.64));
+ const follow=w=>w.x+Math.max(108,w.width*.55);
+ const cam=follow(node)+(idx<last?(follow(nodes[idx+1])-follow(node))*move:46*sm(f));
+ const pull=idx===last?sm(f):0;
+ const angle=-.17+.115*Math.sin(u*1.52+.6)+.04*Math.sin(u*3.1);
+ const zoom=.99+.04*Math.cos(u*2.35)-pull*.23;
+ c.save();c.translate(368,641+18*Math.sin(u*1.35));c.rotate(angle);c.scale(zoom,zoom);
+ c.textAlign='left';c.textBaseline='middle';
+ const opacity=c.globalAlpha;
+ // Повторяющиеся дальние ветви уходят в перспективу медленнее ближних.
+ for(let layer=0;layer<3;layer++){
+  const depth=.27+layer*.21,cycle=260+layer*90;
+  c.font=fontFor(19+layer*6);
+  for(let j=-3;j<=3;j++){
+   const k=Math.floor(cam*depth/cycle)+j;
+   const x=k*cycle-cam*depth,seed=Math.abs(k*17+layer*31);
+   for(const side of [-1,1]){
+    c.save();c.translate(x,side*(145+layer*87+48*Math.cos(seed+u*.44)));
+    c.rotate(side*(.48+.38*Math.sin(seed+u*.25)));
+    c.fillStyle='#ddc9ae';c.globalAlpha=opacity*(.058+layer*.032);
+    for(let b=-1;b<=1;b++){
+     c.save();c.rotate(b*.32);
+     const n=nodes[(seed+b+1)%nodes.length];
+     c.fillText(n.twigs[(seed+b+1)%4]+'  '+n.text,0,0);c.restore();
+    }
+    c.restore();
+   }
+  }
+ }
+ c.translate(-cam,0);
+ for(let i=Math.max(0,idx-5);i<=Math.min(last,idx+1);i++){
+  const w=nodes[i],next=nodes[i+1]?.at??s.d;
+  const previous=nodes[i-1]?.at??0;
+  const appear=i?sm(1+(u-w.at)/Math.min(.46,(w.at-previous)*.62)):sm((u+.03)/.22);
+  if(!appear)continue;
+  const selected=sm(((u-w.at)/(next-w.at)-.12)/.41);
+  const shine=appear*(1-selected);
+  const x=w.x-32;
+  for(let j=0;j<4;j++){
+   const side=j<2?-1:1,outer=j%2;
+   const a=side*(.57+outer*.49+.11*Math.sin(i*9+j*2)+.08*Math.sin(u+i+j));
+   const grow=eo(appear),d=outer?81:94;
+   c.save();c.translate(x,0);c.rotate(a);
+   c.globalAlpha=opacity*appear*(.095+.78*(1-selected));
+   c.beginPath();c.moveTo(0,0);c.lineTo((d-7)*grow,0);c.strokeStyle='#c9b8a3';c.lineWidth=1.6;c.stroke();
+   c.translate(d*grow,0);c.scale(.79+.21*grow,.79+.21*grow);
+   c.font=fontFor(outer?34:39);
+   const grad=c.createLinearGradient(0,0,396,0);
+   grad.addColorStop(0,'#fff6e2');grad.addColorStop(.55,'#c8bba6');grad.addColorStop(1,'#594e4100');
+   c.fillStyle=grad;c.fillText(w.twigs[j],0,0,390);
+   c.restore();
+  }
+  c.save();c.globalAlpha=opacity*appear;
+  c.translate(w.x,0);c.font=fontFor(105);
+  c.fillStyle='rgb(255,'+Math.round(239-80*selected)+','+Math.round(214-109*selected)+')';
+  c.shadowColor='rgba(255,97,32,'+selected*.67+')';c.shadowBlur=19+shine*6;
+  c.fillText(w.text,0,0,w.width);c.restore();
+ }
+ c.restore();
+};
+const subtitleGroups={'Одно слово':wordIds,'Хуки':hookIds,'Стилизованные':['subBranches','subArcRight','subArcLeft','subArcCircle','subArcDown','subBall','subBallUp','subBallDown']};
 animationGroups['Субтитры']=['subWord',...hookIds,...subtitleGroups['Стилизованные']];
+const semanticSubtitles=animationGroups['Субтитры'].filter(id=>id!=='subBranches');
 let selected=null,pvRaf=0,pvStart=0,activeCard=null,previewObserver=null;
 const previewSurface=mk();
 for(const p of photoStyles)animationNames[p.id]=p.name;
@@ -3742,6 +3853,10 @@ function previewSample(id){
  const sub=wordIds.includes(id)||animationGroups['Субтитры'].includes(id),sample={preview:true,a:0,d:4,type:kind(id)==='type'?id:'words',line:sub?'Сильные идеи создают яркое движение каждый день':'Создавайте [яркие] видео',head:'Это просто',list:['быстро','ярко','красиво'],dark:!sub,white:sub,pic:pics[0]};
  if(brandTemplates[id])sample.d=+$('adLength').value;
  if(mockById.has(id)){sample.d=6;sample.line='Написать сообщение: Привет! Давай создадим что-то новое'}
+ if(id==='subBranches'){
+  const demo=makeSegment(id,branchDemo,0,null,true);
+  return {...sample,line:branchDemo,d:demo.d,branchCues:demo.cues,dark:true,white:false};
+ }
  if(id==='run'||travelCaption(id)){sample.line='СМЕЛЫЕ ИДЕИ СОЗДАЮТ ЯРКИЕ НОВЫЕ ИСТОРИИ';sample.d=4.5}
  if(travelCaption(id)){
   const segment=makeSegment(id,sample.line,0,null,true);
@@ -3804,7 +3919,7 @@ function show(ids){
  if(!$('iconControls').hidden)$('apply').textContent='Применить к слову';
  stopPreview();if(previewObserver)previewObserver.disconnect();selected=null;
  const cards=ids.map(id=>{const b=document.createElement('button');b.type='button';b.className='preview-card';b.dataset.id=id;b.setAttribute('aria-pressed','false');
-  const canvas=document.createElement('canvas'),scale=wordIds.includes(id)||kind(id)==='tr'||iconById.has(id)||photoById.has(id)||infographicsCatalog.has(id)||brandTemplates[id]||mockById.has(id)?2:1;
+  const canvas=document.createElement('canvas'),scale=id==='subBranches'||wordIds.includes(id)||kind(id)==='tr'||iconById.has(id)||photoById.has(id)||infographicsCatalog.has(id)||brandTemplates[id]||mockById.has(id)?2:1;
   canvas.width=144*scale;canvas.height=(iconById.has(id)||photoById.has(id)?144:256)*scale;canvas.setAttribute('aria-hidden','true');
   const copy=document.createElement('span');copy.className='card-copy';
   const title=document.createElement('span');title.className='card-title';title.textContent=animationNames[id];
@@ -3822,7 +3937,7 @@ function show(ids){
  const poster=(card,id)=>{
   const effect=TRANSITIONS[id],phase=effect?.group==='Камера' ? .64 : effect?.group==='Свет' ? .4 : .5;
   const sample=previewSample(id);
-  const still=wordIds.includes(id) ? .16 : photoById.has(id)?(photoById.get(id).count===1?.59:1.3):id.startsWith('subArc')?sample.d*.774:id.startsWith('subBall')?1.27:1.3;
+  const still=id==='subBranches'?1.52:wordIds.includes(id) ? .16 : photoById.has(id)?(photoById.get(id).count===1?.59:1.3):id.startsWith('subArc')?sample.d*.774:id.startsWith('subBall')?1.27:1.3;
   renderCard(card,id,effect ? .33+effect.seconds*phase : still,sample);
  };
  if(typeof IntersectionObserver==='function'){previewObserver=new IntersectionObserver(entries=>entries.forEach(entry=>{if(!entry.isIntersecting)return;const card=entry.target;previewObserver.unobserve(card);if(card!==activeCard)poster(card,card.dataset.id)}),{rootMargin:'200px'});cards.forEach(card=>previewObserver.observe(card))}

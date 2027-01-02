@@ -1,7 +1,7 @@
 import * as THREE from 'https://unpkg.com/three@0.160.0/build/three.module.js';
 import { RoundedBoxGeometry } from 'https://unpkg.com/three@0.160.0/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { RoomEnvironment } from 'https://unpkg.com/three@0.160.0/examples/jsm/environments/RoomEnvironment.js';
-import { screens, paintExtra } from './screens.js';
+import { screens, paintExtra } from './screens.js?v=20270102-dino';
 function paintScreen(c,canvas,kind,content,t,phone){
 const w=canvas.width,h=canvas.height;
 c.clearRect(0,0,w,h);c.save();c.beginPath();c.roundRect(0,0,w,h,phone?106:68);c.clip();c.fillStyle='#080d17';c.fillRect(0,0,w,h);
@@ -144,7 +144,7 @@ const camera = new THREE.PerspectiveCamera(35, 720 / 1280, 0.1, 200);
 camera.position.set(16, 9, 26);
 
 const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
-renderer.setSize(720, 1280);
+renderer.setSize(900, 1600);
 renderer.setPixelRatio(1);
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.23;
@@ -779,7 +779,7 @@ const overlayMat = new THREE.MeshPhysicalMaterial({
 });
 const overlay = new THREE.Mesh(displayGeo.clone(), overlayMat);
 overlay.position.z = FRONT_Z + 0.004; overlay.renderOrder = 2;
-phoneGroup.add(overlay);
+overlay.visible=false;phoneGroup.add(overlay);
 
 const backGlass = new THREE.Mesh(makePlate(W - 0.12, H - 0.12, R - 0.06, 0.03, 0.012), backMat);
 backGlass.position.z = -(D / 2 - 0.025);
@@ -1039,6 +1039,14 @@ shadowPlane.position.y = -9.5;
 scene.add(shadowPlane);
 
 
+scene.traverse(object=>{
+ if(!object.isMesh)return;
+ for(const mat of (Array.isArray(object.material)?object.material:[object.material])){
+  if(!mat?.isMeshPhysicalMaterial)continue;
+  mat.metalness=Math.min(mat.metalness,.35);mat.roughness=Math.max(mat.roughness,.74);
+  mat.clearcoat=0;mat.envMapIntensity=Math.min(mat.envMapIntensity,.45);mat.needsUpdate=true;
+ }
+});
 return {canvas:renderer.domElement,draw(t,kind,content,variant){paintScreen(displayCtx,displayCanvas,kind,content,t,true);displayTex.needsUpdate=true;const eased=x=>{x=Math.max(0,Math.min(1,x));return x*x*(3-2*x)};
 const entry=eased(t/1.35),settle=eased(t/2.1),mode=variant%4;
 phoneGroup.position.set(0,mode===0?-14*(1-entry)+Math.sin(t*.8)*.16:Math.sin(t*.6)*.12,0);
@@ -1056,7 +1064,7 @@ const camera = new THREE.PerspectiveCamera(35, 720 / 1280, 0.1, 300);
 camera.position.set(14, 11, 19);
 
 const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
-renderer.setSize(720, 1280);
+renderer.setSize(900, 1600);
 renderer.setPixelRatio(1);
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.23;
@@ -1585,7 +1593,7 @@ const screenOverlay = new THREE.Mesh(displayGeo.clone(), screenOverlayMat);
 screenOverlay.rotation.x = Math.PI / 2;
 screenOverlay.position.set(0, DISPLAY_Y - 0.002, D / 2);
 screenOverlay.renderOrder = 2;
-hinge.add(screenOverlay);
+screenOverlay.visible=false;hinge.add(screenOverlay);
 
 /* ── APPLE LOGO НА КРЫШКЕ — правильной стороной ── */
 const appleMat = new THREE.MeshPhysicalMaterial({
@@ -1621,12 +1629,20 @@ shadowPlane.position.y = -2.2;
 scene.add(shadowPlane);
 
 
+scene.traverse(object=>{
+ if(!object.isMesh)return;
+ for(const mat of (Array.isArray(object.material)?object.material:[object.material])){
+  if(!mat?.isMeshPhysicalMaterial)continue;
+  mat.metalness=Math.min(mat.metalness,.35);mat.roughness=Math.max(mat.roughness,.74);
+  mat.clearcoat=0;mat.envMapIntensity=Math.min(mat.envMapIntensity,.45);mat.needsUpdate=true;
+ }
+});
 return {canvas:renderer.domElement,draw(t,kind,content,variant){paintScreen(displayCtx,displayCanvas,kind,content,t,false);displayTex.needsUpdate=true;let q=Math.min(1,Math.max(0,t/1.5));q=q*q*(3-2*q);const mode=variant%4;
 hinge.rotation.x=-Math.PI*.61*q;screenLight.intensity=q*.8;
 laptopGroup.position.set(0,mode===0?-7*(1-q)+.55:.55+Math.sin(t*.75)*.1,0);
 laptopGroup.rotation.y=mode===1?Math.PI*2*(1-q):mode===2?-.45*(1-q):mode===3?.5*(1-q):.06*Math.sin(t*.45);
 laptopGroup.rotation.z=mode===3?.14*(1-q):0;
-camera.position.set(mode===2?14:mode===3?-10:8,11,45);camera.lookAt(0,1.4,.5);renderer.render(scene,camera)}};
+camera.position.set(mode===2?12:mode===3?-9:7,10,40);camera.lookAt(0,1.4,.5);renderer.render(scene,camera)}};
 }
 let phone,laptop;export function renderDevice(device,t,kind,content,variant=0){const item=device==='Телефон'?(phone??=createphone()):(laptop??=createlaptop());item.draw(t,kind,content,variant);return item.canvas}
 

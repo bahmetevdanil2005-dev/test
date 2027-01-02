@@ -3772,7 +3772,7 @@ function mockText(line,preview){
  return tail&&tail.length<=76?tail:'';
 }
 let deviceRenderer=null,deviceError=null;
-const deviceReady=import('./device-engine.js?v=20270102-matte').then(m=>{deviceRenderer=m.renderDevice;draw(currentTime)}).catch(e=>{deviceError=e;console.error('Не удалось загрузить 3D-модели',e)});
+const deviceReady=import('./device-engine.js?v=20270103-edges').then(m=>{deviceRenderer=m.renderDevice;draw(currentTime)}).catch(e=>{deviceError=e;console.error('Не удалось загрузить 3D-модели',e)});
 function drawMock(c,s,u,def){
  const start=s.preview?0:s.infographic?.start||0,t=Math.max(0,u-start),duration=s.preview?6:Math.max(.15,(s.infographic?.end??s.d)-start);
  if(!deviceRenderer){c.save();c.fillStyle='#fff';c.font='600 25px system-ui';c.textAlign='center';c.fillText(deviceError?'Не удалось загрузить 3D-модель':'Загрузка 3D-модели…',360,640);c.restore();return}

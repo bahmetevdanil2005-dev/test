@@ -75,11 +75,34 @@ const wifi=(x,w,h,t)=>{rr(x,0,0,w,h,0,'#f2f2f7');ui(x,'Wi-Fi',24,110,38,'#111',8
  ui(x,bad?'Без доступа к интернету':'Подключение…',40,222,16,bad?'#ff9500':'#888',600);if(bad){ui(x,'⚠',w-48,205,30,'#ff9500',600,'center')}else spinner(x,w-48,205,13,t,'#888');
  ['Сеть соседей','Кафе на углу','Гостевая'].forEach((v,i)=>{rr(x,18,280+i*66,w-36,64,14,'#fff');ui(x,v,40,312+i*66,19,'#111');ui(x,'🔒',w-46,312+i*66,16,'#888',500,'center')})};
 const scr={
- offline:['Нет интернета (мини-игра)',(x,w,h,t)=>{rr(x,0,0,w,h,0,'#fff');const y=h*.52,jx=(t*330)%(w+80),ox=w+40-jx,jump=Math.max(0,1-Math.abs(ox-90)/95)*75;
-  // свой персонаж: робот с вилкой
-  const ry=y-jump-54;rr(x,66,ry,48,40,12,'#444');dot(x,80,ry+18,6,'#7df9ff');dot(x,101,ry+18,6,'#7df9ff');rr(x,88,ry-16,4,16,2,'#444');dot(x,90,ry-18,6,'#ff5a5f');
-  const leg=jump?0:Math.sin(t*22)*7;rr(x,74,ry+40,9,14+leg,3,'#444');rr(x,98,ry+40,9,14-leg,3,'#444');
-  rr(x,ox,y-40,18,40,4,'#777');rr(x,20,y,w-40,3,1,'#999');ui(x,'Нет подключения к интернету',30,y+60,24,'#222',700,'left',w-60);ui(x,'Проверьте сеть и повторите попытку',30,y+98,17,'#777',500,'left',w-60);button(x,30,y+130,170,48,'#1a73e8','Обновить')}],
+ offline:['Нет подключения',(x,w,h,t)=>{
+  rr(x,0,0,w,h,0,'#f8f8f8');
+  const mobile=w<600,scale=mobile?1.35:1.55,top=mobile?h*.29:h*.17,left=mobile?30:88;
+  // Пиксельный силуэт по образцу страницы об отсутствии сети.
+  const pixels=[
+   '            1111111',
+   '           111011111',
+   '           111111111',
+   '           11111111 ',
+   '           111111   ',
+   '1         11111     ',
+   '11       11111111   ',
+   '111     1111111 11  ',
+   '1111   11111111     ',
+   ' 1111111111111      ',
+   '  11111111111       ',
+   '   111111111        ',
+   '    111 111         ',
+   '    11   11         ',
+   '    111  111        '
+  ];
+  x.save();x.fillStyle='#565656';pixels.forEach((row,j)=>[...row].forEach((v,i)=>{if(v==='1')x.fillRect(Math.round(left+i*scale*2),Math.round(top+j*scale*2),Math.ceil(scale*2),Math.ceil(scale*2))}));x.restore();
+  const y=top+76*scale;
+  ui(x,'Нет подключения к сети',left,y,mobile?23:28,'#242424',500,'left',w-left*2);
+  ui(x,'Попробуйте сделать следующее:',left,y+44,mobile?15:16,'#444',400,'left',w-left*2);
+  ['•  Отключите режим полёта.','•  Включите Wi-Fi или передачу','   данных по мобильной сети.','•  Проверьте уровень сигнала','   сети.'].forEach((v,i)=>ui(x,v,left+10,y+72+i*25,mobile?15:16,'#3f3f3f',400,'left',w-left*2-10));
+  ui(x,'ERR_INTERNET_DISCONNECTED',left,y+220,mobile?11:13,'#6a6a6a',400,'left',w-left*2);
+ }],
  term:['Терминал: смена сервера',(x,w,h,t)=>{rr(x,0,0,w,h,0,'#0b0e14');['#ff5f57','#febc2e','#28c840'].forEach((v,i)=>dot(x,28+i*24,62,7,v));ui(x,'терминал — демонстрация',w/2,96,14,'#6b7280',500,'center');
   [['$ vpn connect server-1','#e5e7eb'],['✗ timeout: сервер не отвечает','#ff6b6b'],['$ vpn list','#e5e7eb'],['  server-2  48 ms','#9ca3af'],['$ vpn connect server-2','#e5e7eb'],['✓ подключено','#4ade80']].forEach(([v,color],i)=>{x.font='600 19px monospace';x.fillStyle=color;x.textAlign='left';x.fillText(typed(v,.3+i*.65,t,.45),24,140+i*40,w-40)})}]
 };

@@ -442,7 +442,7 @@ function timeInfographic(s){
  }
  events.sort((a,b)=>a.pos-b.pos);
  graphic.items=events.map(e=>e.raw);graphic.events=events;
- graphic.start=events[0].at;
+ graphic.start=graphic.mock?Math.max(0,events[0].at-.18):events[0].at;
 }
 // У каждой пары соседних реплик один переход. Сохраняем выбор до следующей сборки.
 function planBackgrounds(){
@@ -540,7 +540,9 @@ function direct(){
   timeInfographic(s);
   if(s.infographic){
    const last=s.infographic.events.at(-1);
-   s.d=Math.max(s.d,last.at+(s.infographic.mock?4.2:1.12));
+   if(!s.infographic.mock)s.d=Math.max(s.d,last.at+1.12);
+   else if(!voiced)s.d=Math.max(s.d,last.at+3.4);
+   if(s.infographic.mock)s.infographic.end=Math.min(s.d,Math.max(last.until+.35,last.at+3.4));
    if(infographicsCatalog.has(s.infographic.id)&&!s.infographic.captions?.has(last.raw)&&chartCopy(last.raw)===last.raw&&/\d/.test(last.raw))s.d=Math.max(s.d,last.until+.58);
   }
     // Сюжетная инфографика занимает весь кадр: иконки и фото её не перекрывают.
@@ -745,6 +747,7 @@ function renderSceneText(c,s,u,layout){
 }
 function chartLift(s,u){
  const start=s.infographic.start;
+ if(s.infographic.mock)return sm((u-start+.18)/.18)*sm((s.infographic.end-u)/.28);
  return start<.35?1:sm((u-start+.34)/.34);
 }
 const travelCaption=id=>id.startsWith('subArc')||id.startsWith('subBall');
@@ -796,7 +799,7 @@ function paintForeground(c,s,u,layout=materialLayout(s,u)){
  c.save();
  const chart=s.preview?s.type:s.infographic?.id;
  if(sceneCharts.includes(chart)){
-  if(!s.preview&&u>=s.infographic.start){
+  if(!s.preview&&u>=s.infographic.start&&(!s.infographic.mock||u<s.infographic.end)){
    c.save();
    const k=1-.48*layout.lift;
    c.translate(360,640+417*layout.lift);c.scale(k,k);c.translate(-360,-640);
@@ -3704,14 +3707,57 @@ const mockDefs=[
 const mockById=new Map(mockDefs.map(x=>[x.id,x]));
 for(const def of mockDefs){animationNames[def.id]=def.name;sceneCharts.push(def.id)}
 animationGroups['Мокапы']=mockDefs.map(v=>v.id);
+// Определяем предмет и состояние внутри одной смысловой части реплики.
+function mockMeaning(line){
+ const text=line.replace(/[\[\]]/g,''),parts=[...text.matchAll(/[^.!?;…]+/gu)];
+ const allowed=id=>mockById.get('mock'+id),has=(s,re)=>re.test(s);
+ let previous=null;
+ for(const part of parts){
+  const words=part[0], lower=words.toLocaleLowerCase('ru-RU');
+  const chunks=lower.split(/(?:,\s*)?(?<!\p{L})(?:но|однако|зато|потом|затем)(?!\p{L})/iu);
+  for(const clause of chunks){
+   const laptop=has(clause,/(?<!\p{L})(?:ноутбук|ноуте|компьютер|пк|макбук|macbook|laptop|десктоп)\p{L}*/iu);
+   const phone=has(clause,/(?<!\p{L})(?:айфон|iphone|телефон|смартфон|мобильн)\p{L}*/iu);
+   const fail=has(clause,/(?:не\s+(?:работа|груз|загружа|открыва|подключ|запуска|доступ|отправля|доход|отвеча|уда[её]тся|удалось|получа)|нет\s+(?:доступа|интернета|сети|соединения|связи|подключения)|без\s+(?:доступа|интернета|сети|связи)|ошибк|отключил|отключ[её]н|отвалил|пропал|недоступ|обрыв|завис|сбо[йя]|тайм.?аут|timeout)/iu);
+   const good=has(clause,/(?:подключ[её]н|соединени[ея]\s+установлен|успешн[а-я]*\s+подключ|заработал|работает|включ[её]н)/iu);
+   const yt=clause.match(/(?<!\p{L})(?:youtube|ютуб)\p{L}*/iu);
+   const vpn=clause.match(/(?<!\p{L})(?:happ|vpn|впн)\p{L}*/iu);
+   const wifi=clause.match(/(?<!\p{L})(?:wi-?fi|вай-?фай)\p{L}*/iu);
+   const message=clause.match(/(?<!\p{L})сообщени\p{L}*/iu);
+   const site=clause.match(/(?<!\p{L})сайт\p{L}*/iu);
+   let id='',anchor='';
+   if(yt){id=laptop?(fail?'pcytfail':'pcyt'):(fail?'ytfail':'yt');anchor=yt[0]}
+   else if(vpn&&(fail||good)){id=laptop?(fail?'pchappfail':'pchappok'):(fail?'happfail':'happok');anchor=vpn[0]}
+   else if(message&&fail&&!laptop){id='stuck';anchor=message[0]}
+   else if(wifi&&fail&&!laptop){id='wifi';anchor=wifi[0]}
+   else if(site&&laptop&&has(clause,/(?:не найден|не существует|dns)/iu)){id='pcdns';anchor=site[0]}
+   else if(laptop&&has(clause,/(?:ошибк\p{L}*\s*502|502|bad gateway)/iu)){id='pc502';anchor=clause.match(/(?:ошибк\p{L}*\s*)?502|bad gateway/iu)?.[0]||''}
+   else if(site&&laptop&&fail){id='pctimeout';anchor=site[0]}
+   else if(laptop&&has(clause,/(?:терминал|смен\p{L}*\s+сервер|друг\p{L}*\s+сервер)/iu)){id='pcterminal';anchor=clause.match(/терминал\p{L}*|(?:смен\p{L}*|друг\p{L}*)\s+сервер\p{L}*/iu)?.[0]||''}
+   else if(fail&&has(clause,/(?:интернет|сети|соединени|связи|подключени)/iu)){
+    id=laptop?'pcoffline':'offline';anchor=clause.match(/(?:интернет|сет|соединени|связ|подключени)\p{L}*/iu)?.[0]||'';
+   }
+   if(id&&anchor){
+    const pos=lower.indexOf(anchor.toLocaleLowerCase('ru-RU'));
+    if(pos>=0&&!previous)previous={def:allowed(id),anchor:words.slice(pos,pos+anchor.length),laptop,category:yt?'youtube':vpn?'vpn':''};
+   }else if(previous?.category&&fail&&/(?:приложени|сервис|он\b|оно\b)/iu.test(clause)){
+    const trouble=clause.match(/не\s+(?:работа|груз|загружа|открыва|подключ|запуска|уда[её]тся|получа)\p{L}*|(?:ошибк|недоступ|сбо)[\p{L}]*/iu);
+    if(trouble){const pos=lower.indexOf(trouble[0]);const id=previous.category==='youtube'?(previous.laptop?'pcytfail':'ytfail'):(previous.laptop?'pchappfail':'happfail');return {def:allowed(id),anchor:words.slice(pos,pos+trouble[0].length)}}
+   }
+  }
+ }
+ return previous;
+}
 function selectMock(line,index){
  const choice=mockChoices.get(index);
  if(choice?.line===line){if(choice.id===null)return null;return mockById.get(choice.id)||null}
  if(chartChoices.get(index)?.line===line||slidePhotos.get(index)===line)return null;
- return mockDefs.find(d=>d.match.test(line))||null;
+ return mockMeaning(line)?.def||null;
 }
 function mockAnchor(line,def){
- const source=line.replace(/[\[\]]/g,'').trim(),hit=source.match(def.match);
+ const source=line.replace(/[\[\]]/g,'').trim(),meaning=mockMeaning(line);
+ if(meaning?.def?.id===def.id)return meaning.anchor;
+ const hit=source.match(def.match);
  if(hit){
   let a=hit.index,b=a+hit[0].length;
   while(a>0&&/[\p{L}\p{N}]/u.test(source[a-1]))a--;
@@ -3726,12 +3772,13 @@ function mockText(line,preview){
  return tail&&tail.length<=76?tail:'';
 }
 let deviceRenderer=null,deviceError=null;
-const deviceReady=import('./device-engine.js').then(m=>{deviceRenderer=m.renderDevice;draw(currentTime)}).catch(e=>{deviceError=e;console.error('Не удалось загрузить 3D-модели',e)});
+const deviceReady=import('./device-engine.js?v=20270102-matte').then(m=>{deviceRenderer=m.renderDevice;draw(currentTime)}).catch(e=>{deviceError=e;console.error('Не удалось загрузить 3D-модели',e)});
 function drawMock(c,s,u,def){
- const start=s.preview?0:s.infographic?.start||0,t=Math.max(0,u-start),duration=s.preview?6:Math.max(1,s.d-start);
+ const start=s.preview?0:s.infographic?.start||0,t=Math.max(0,u-start),duration=s.preview?6:Math.max(.15,(s.infographic?.end??s.d)-start);
  if(!deviceRenderer){c.save();c.fillStyle='#fff';c.font='600 25px system-ui';c.textAlign='center';c.fillText(deviceError?'Не удалось загрузить 3D-модель':'Загрузка 3D-модели…',360,640);c.restore();return}
- const img=deviceRenderer(def.group,t,def.kind==='message'?'chat':def.kind,mockText(s.line,s.preview),def.id.includes('Orbit')?1:def.id.includes('Angle')?2:def.id.includes('Tilt')?3:def.id.includes('Rise')?0:mockDefs.indexOf(def)%4);
- c.save();c.globalAlpha*=sm(t/.55)*sm((duration-t)/.3);c.drawImage(img,0,0,720,1280);c.restore();
+ const playback=s.preview?t:t*Math.min(2,Math.max(1,4/Math.max(.15,duration)));
+ const img=deviceRenderer(def.group,playback,def.kind==='message'?'chat':def.kind,mockText(s.line,s.preview),def.id.includes('Orbit')?1:def.id.includes('Angle')?2:def.id.includes('Tilt')?3:def.id.includes('Rise')?0:mockDefs.indexOf(def)%4);
+ c.save();c.globalAlpha*=sm(t/.18)*sm((duration-t)/.28);c.drawImage(img,0,0,720,1280);c.restore();
 }
 for(const def of mockDefs)T[def.id]=(c,s,u)=>drawMock(c,s,u,def);
 

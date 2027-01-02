@@ -799,20 +799,21 @@ apple.renderOrder = 1;
 phoneGroup.add(apple);
 
 /* ══════════════════════ КАМЕРА ═════════════════════════════
-   Полностью переделана под фото:
-   • BUMP = 2.95 (≈42% ширины телефона) — как на референсе
-   • 3 больших объектива LR = 0.68 с толстыми тёмными ободками
-   • Три объектива: верхний-левый, нижний-левый, центр-правый
-   • Вспышка: сверху-справа, серебристое кольцо + тёплый центр
-   • LiDAR: снизу-справа, тёмное кольцо + глянцевый диск
-   • Микрофон: снизу по центру
-   • Всё вынесено НАРУЖУ от лицевой поверхности блока — не тонет
+   Увеличенные линзы: LR = 0.78 (было 0.68), BUMP = 3.35 (было 2.95).
+   Раскладка:
+     • top-left   (local +X, +Y) — основной объектив
+     • bot-left   (local +X, -Y) — ультраширокий
+     • center-right (local -X, 0) — телефото
+     • flash (local -X, +Y) — сверху справа
+     • LiDAR (local -X, -Y) — снизу справа
+     • mic (bottom-center)
+   Снаружи от плоскости блока — не тонет.
 */
 const cameraModule = new THREE.Group();
-cameraModule.position.set(1.85, 5.65, -0.405);
+cameraModule.position.set(1.65, 5.45, -0.405);
 phoneGroup.add(cameraModule);
 
-const BUMP = 2.95;
+const BUMP = 3.35;
 const BUMP_DEPTH = 0.08;
 const BUMP_BEVEL = 0.015;
 const BUMP_HALF = BUMP_DEPTH / 2 + BUMP_BEVEL;   /* 0.055 */
@@ -821,7 +822,7 @@ const bumpMat = new THREE.MeshPhysicalMaterial({
   color: TITANIUM_COLOR, metalness: 0.92, roughness: 0.30,
   clearcoat: 0.60, clearcoatRoughness: 0.20, envMapIntensity: 1.35,
 });
-const bump = new THREE.Mesh(makePlate(BUMP, BUMP, 0.75, BUMP_DEPTH, BUMP_BEVEL), bumpMat);
+const bump = new THREE.Mesh(makePlate(BUMP, BUMP, 0.80, BUMP_DEPTH, BUMP_BEVEL), bumpMat);
 cameraModule.add(bump);
 
 /* ── материалы объективов ── */
@@ -850,34 +851,31 @@ const pupilMat = new THREE.MeshPhysicalMaterial({
 });
 
 /* ── объектив ──
-   Толстый тёмный ободок (TUBE = 0.135 ≈ 20% R),
-   стекло recessed, внутри — сине-фиолетовая линза и зрачок. */
+   TUBE пропорционален радиусу: 15% (было 20% — стекло больше,
+   линза выглядит крупнее, как на настоящем iPhone). */
 function createLens(Rr) {
   const g = new THREE.Group();
-  const TUBE = 0.135;
+  const TUBE = Rr * 0.15;
 
-  /* внешний толстый ободок */
   const outerRing = new THREE.Mesh(
     new THREE.TorusGeometry(Rr - TUBE, TUBE, 24, 72),
     lensRimMat
   );
-  outerRing.position.z = 0.025;      /* протрузия ≈0.055 над блоком */
+  outerRing.position.z = 0.025;
   g.add(outerRing);
 
-  /* стекло — заполняет внутреннее отверстие ободка */
   const glassRadius = Rr - TUBE * 2;
   const glass = new THREE.Mesh(
     new THREE.CircleGeometry(glassRadius, 64),
     lensGlassMat
   );
-  glass.position.z = -0.075;         /* recessed 0.035 от верха ободка */
+  glass.position.z = -0.075;
   glass.rotation.x = Math.PI;
   glass.renderOrder = 1;
   g.add(glass);
 
-  /* сине-фиолетовая внутренняя линза */
   const innerGlass = new THREE.Mesh(
-    new THREE.CircleGeometry(glassRadius * 0.65, 48),
+    new THREE.CircleGeometry(glassRadius * 0.62, 48),
     lensInnerGlassMat
   );
   innerGlass.position.z = -0.075;
@@ -885,9 +883,8 @@ function createLens(Rr) {
   innerGlass.renderOrder = 2;
   g.add(innerGlass);
 
-  /* зрачок */
   const pupil = new THREE.Mesh(
-    new THREE.CircleGeometry(glassRadius * 0.28, 32),
+    new THREE.CircleGeometry(glassRadius * 0.26, 32),
     pupilMat
   );
   pupil.position.z = -0.075;
@@ -898,29 +895,29 @@ function createLens(Rr) {
   return g;
 }
 
-const LR = 0.68;
+const LR = 0.78;   /* было 0.68 — +15% */
 
-const lensTL = createLens(LR); lensTL.position.set(0.72, 0.72, 0); cameraModule.add(lensTL);
-const lensBL = createLens(LR); lensBL.position.set(0.72, -0.72, 0); cameraModule.add(lensBL);
-const lensCR = createLens(LR); lensCR.position.set(-0.72, 0, 0); cameraModule.add(lensCR);
+const lensTL = createLens(LR); lensTL.position.set( 0.82,  0.82, 0); cameraModule.add(lensTL);
+const lensBL = createLens(LR); lensBL.position.set( 0.82, -0.82, 0); cameraModule.add(lensBL);
+const lensCR = createLens(LR); lensCR.position.set(-0.82,  0.00, 0); cameraModule.add(lensCR);
 
-/* ── Вспышка (сверху-справа): серебристое кольцо + тёплый центр ── */
+/* ── Вспышка (сверху справа): серебристое кольцо + тёплый центр ── */
 const flashGroup = new THREE.Group();
-flashGroup.position.set(-0.92, 0.92, 0);
+flashGroup.position.set(-1.05, 1.25, 0);
 cameraModule.add(flashGroup);
 
 const flashSilverRing = new THREE.Mesh(
-  new THREE.TorusGeometry(0.17, 0.035, 16, 40),
+  new THREE.TorusGeometry(0.20, 0.04, 16, 40),
   new THREE.MeshPhysicalMaterial({
     color: 0xd4d4da, metalness: 1.0, roughness: 0.12,
     clearcoat: 0.8, clearcoatRoughness: 0.06, envMapIntensity: 2.6,
   })
 );
-flashSilverRing.position.z = -0.065;   /* 0.01 proud of surface */
+flashSilverRing.position.z = -0.065;
 flashGroup.add(flashSilverRing);
 
 const flashDisc = new THREE.Mesh(
-  new THREE.CircleGeometry(0.145, 32),
+  new THREE.CircleGeometry(0.17, 32),
   new THREE.MeshPhysicalMaterial({
     color: 0xfff0c0, emissive: 0xffd070, emissiveIntensity: 0.65,
     roughness: 0.35, metalness: 0.0,
@@ -933,7 +930,7 @@ flashDisc.renderOrder = 1;
 flashGroup.add(flashDisc);
 
 const flashCore = new THREE.Mesh(
-  new THREE.CircleGeometry(0.070, 24),
+  new THREE.CircleGeometry(0.080, 24),
   new THREE.MeshBasicMaterial({ color: 0xfffbe8 })
 );
 flashCore.position.z = -0.074;
@@ -941,20 +938,20 @@ flashCore.rotation.x = Math.PI;
 flashCore.renderOrder = 2;
 flashGroup.add(flashCore);
 
-/* ── LiDAR (снизу-справа) ── */
+/* ── LiDAR (снизу справа) ── */
 const lidarGroup = new THREE.Group();
-lidarGroup.position.set(-0.92, -0.92, 0);
+lidarGroup.position.set(-1.05, -1.25, 0);
 cameraModule.add(lidarGroup);
 
 const lidarRing = new THREE.Mesh(
-  new THREE.TorusGeometry(0.155, 0.028, 14, 36),
+  new THREE.TorusGeometry(0.18, 0.032, 14, 36),
   lensInnerRimMat
 );
 lidarRing.position.z = -0.065;
 lidarGroup.add(lidarRing);
 
 const lidarDisc = new THREE.Mesh(
-  new THREE.CircleGeometry(0.135, 28),
+  new THREE.CircleGeometry(0.155, 28),
   new THREE.MeshPhysicalMaterial({
     color: 0x0a0a10, metalness: 0.9, roughness: 0.05,
     clearcoat: 1.0, clearcoatRoughness: 0.02, envMapIntensity: 2.4,
@@ -967,10 +964,10 @@ lidarGroup.add(lidarDisc);
 
 /* ── Микрофон внизу по центру ── */
 const mic = new THREE.Mesh(
-  new THREE.CircleGeometry(0.05, 16),
+  new THREE.CircleGeometry(0.055, 16),
   new THREE.MeshBasicMaterial({ color: 0x000000 })
 );
-mic.position.set(-0.30, -1.28, -0.062);
+mic.position.set(-0.10, -1.42, -0.062);
 mic.rotation.x = Math.PI;
 mic.renderOrder = 1;
 cameraModule.add(mic);

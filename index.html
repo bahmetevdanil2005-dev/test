@@ -41,25 +41,120 @@ canvas{width:100%;max-height:82vh;object-fit:contain;border-radius:14px;backgrou
 .materialActions{display:flex;flex-wrap:wrap;gap:5px}
 .materialActions button{margin:6px 0 0;font-size:12px;width:auto;padding:7px}
 #assets{display:flex;gap:8px;overflow:auto;margin-top:8px}#assets button{width:78px;flex:none;padding:5px;font-size:11px}#assets img{display:block;width:66px;height:60px;border-radius:8px;object-fit:contain;background:#303933;margin-bottom:4px}
-</style></head><body><nav class="topnav"><button id="editorTab" aria-current="page">Редактор</button><button id="libraryTab">Библиотека анимаций</button></nav><main id="editor">
+#msMode{width:auto;margin:0 0 0 auto;align-self:center;cursor:pointer}
+.msOnly{display:none}
+body.motion{--bg:#0b0f17;--card:#161d2a;--ink:#f6f7fa;--line:#303848;--acc:#ff6836;color-scheme:dark;background:radial-gradient(ellipse at 2% 0%,#1e2b42 0%,transparent 42%),var(--bg);min-height:100vh;margin:0;font:500 14px/1.48 system-ui,sans-serif}
+.motion .msOnly{display:block}
+.motion .msOld,.motion .materials,.motion #plan{display:none!important}
+.motion .topnav,.motion main{max-width:1130px;margin:0 auto}
+.motion .topnav{min-height:76px;align-items:center;gap:6px;flex-wrap:wrap;border-bottom:1px solid #ffffff14}
+.motion .topnav strong{font:900 23px Montserrat,system-ui,sans-serif;letter-spacing:-1.3px;margin-right:24px}
+.motion .topnav strong:after,.msDot{display:inline-block;content:"";width:11px;height:11px;border-radius:50%;background:radial-gradient(circle at 30% 22%,#fff5b4,#ffae13 34%,#ff4a0b 82%);box-shadow:0 0 14px #ff5e1177;margin-left:4px}
+.motion #editor{grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);gap:clamp(20px,4vw,60px);padding-top:28px}
+.motion #editor>section{min-width:0}
+.motion #editor>section+section{position:sticky;top:17px;align-self:start;padding:15px;border-radius:24px;background:#151c28;border:1px solid #303747;box-shadow:0 22px 65px #0004}
+.motion #cv{display:block;width:auto;max-width:100%;height:auto;max-height:68vh;aspect-ratio:9/16;margin:0 auto;background:#0a101a}
+.motion #seek{margin:15px 0 0;padding:0;accent-color:var(--acc)}
+.motion #timeDisplay{font:600 12px system-ui;font-variant-numeric:tabular-nums;color:#aab8cf;margin:3px 0}
+.motion h1{font-size:clamp(25px,3vw,34px);line-height:1.15;letter-spacing:-1px;margin:0 0 12px}
+.motion h2{font-size:18px;margin:0}
+.motion .msMeta{color:#a7b3c9;font-weight:500;margin:0 0 12px;font-size:13px}
+.motion input,.motion textarea,.motion select,.motion button{padding:11px 13px;border-radius:11px;transition:border-color .15s,background-color .15s}
+.motion button{font-weight:650;cursor:pointer}
+.motion .topnav button{background:transparent;border-color:transparent;margin-top:0;color:#a9b6cb}
+.motion button:hover,.motion button:focus-visible,.motion select:hover{border-color:#ff935c}
+.motion button[aria-current],.motion #msTabs button[aria-pressed=true]{color:#fff;background:#2c3546}
+.motion button.main,.motion #msBuild{background:linear-gradient(114deg,#ff822b,#ff4b1b);border-color:#ff7f46;color:#100f18;font-weight:750}
+.motion label,.motion summary{font-weight:600;color:#d9e0ed}
+.motion label{margin:14px 0 6px}
+.motion textarea{font-size:16px;line-height:1.55;min-height:166px;resize:vertical}
+.motion #msStart,.motion #msSettings,.motion #msOrder,.motion .msAdvanced{background:#121925;border:1px solid #273143;padding:18px;border-radius:17px;margin:17px 0}
+.motion #msStart{background:linear-gradient(114deg,#222e45,#161c29 79%,#392721);margin-top:0}
+.motion .msHead,.motion .msLine{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.motion .msLine select{min-width:0}
+.motion .msLine button,.motion .msHead button{margin:0;width:auto;white-space:nowrap}
+.motion .msLink{background:transparent;padding:3px;border:none;color:#ffa277;font-size:13px}
+.motion #msStart .msLine{margin-top:12px}
+.motion .msCheck{display:flex;align-items:center;gap:10px}
+.motion .msCheck input{width:auto;accent-color:#ff6828}
+.motion .msAdvanced summary{cursor:pointer}
+.motion #msBoard .msScene{display:grid;grid-template-columns:minmax(0,1fr) minmax(95px,36%);gap:2px;align-items:center;border-top:1px solid #283142}
+.motion .msScene button{display:flex;align-items:center;gap:8px;background:transparent;border:0;text-align:left;font-size:13px;min-width:0;margin:0;padding:12px 4px;overflow-wrap:anywhere}
+.motion .msScene time{min-width:43px;font-size:11px;color:#99aac5;white-space:nowrap}
+.motion .msScene button+button{color:#b3c4db;justify-content:flex-end;text-align:right}
+.motion .msScene.msCurrent{background:#ffffff08}
+.motion .msScene.msVPN button+button,.motion .msScene button:hover{color:#ff945b}
+.motion #msLibrary{display:block;padding-top:26px}
+.motion #msTabs{margin-bottom:15px}
+.motion #msTargets{max-width:540px}
+.motion #msStatus{color:#ffad7e;margin:6px 0 0}
+.motion #msGrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,218px),1fr));gap:18px;padding:12px 0 30px}
+.motion #msGrid article{min-width:0;border-radius:18px;background:var(--card);border:1px solid var(--line);overflow:hidden;display:flex;flex-direction:column;padding:9px}
+.motion #msGrid strong{display:block;margin:10px 4px 4px;font-size:15px}
+.motion #msGrid .msPreview{position:relative;margin:0;padding:0;overflow:hidden}
+.motion .msPreview[aria-pressed=true]{border-color:var(--acc);box-shadow:0 0 0 2px var(--acc)}
+.motion .msPreview canvas{width:100%;height:auto;max-height:none;display:block;border-radius:0}
+.motion .msPreview span{position:absolute;right:9px;bottom:9px;display:grid;place-items:center;background:#101726b8;color:white;border:1px solid #ffffff36;border-radius:50%;width:32px;height:32px}
+.motion #msGrid .msAdd{margin-top:auto;color:#ffaf7c;background:#202735}
+.motion #msg,.motion #voiceStatus{font-size:13px;color:#c1cedf}
+@media(min-width:1000px){.motion #msGrid{grid-template-columns:repeat(4,minmax(0,1fr))}}
+@media(max-width:760px){
+ .motion #editor{grid-template-columns:minmax(0,1fr)}
+ .motion #editor>section+section{position:static}
+ .motion #msGrid{grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
+ .motion .topnav{padding:12px;gap:4px}
+ .motion .topnav strong{margin-right:auto}
+ .motion .topnav #msMode{order:-1}
+ .motion .topnav strong{order:-2}
+ .motion .topnav button{flex:1 0 42%;font-size:13px;padding:9px}
+ .motion .msHead{flex-wrap:wrap}
+ .motion #msGrid strong{font-size:13px}
+ .motion #msGrid .msAdd{font-size:12px;padding:9px 2px}
+ .motion #msStart,.motion #msSettings,.motion #msOrder,.motion .msAdvanced{padding:13px}
+ .motion .row{flex-wrap:wrap}
+ .motion #msSettings .row>*{flex-basis:160px}
+ .motion #editor,.motion #msLibrary{padding:16px 12px}
+ .motion #msGrid article{padding:6px;border-radius:14px}
+}
+</style></head><body class="motion"><nav class="topnav"><strong class="msOnly">ClipsVi</strong><button id="editorTab" aria-current="page">Редактор</button><button id="libraryTab">Библиотека анимаций</button><select id="msMode" aria-label="Библиотека и режим редактора"><option value="motion">Motion · VPN</option><option value="classic">Классика</option></select></nav><main id="editor">
 <section>
-<h1>Режиссёр</h1>
-<label for="script">Сценарий: одна строка — одна фраза и сцена</label>
-<textarea id="script" placeholder="Введите сценарий: каждая строка — отдельная сцена"></textarea>
+<h1 class="msOld">Режиссёр</h1>
+<div class="msOnly">
+ <h1>Ролик с нативной интеграцией</h1>
+ <p class="msMeta">Вертикальное видео · 9∶16 · 720 × 1280</p>
+ <div id="msStart"><div class="msHead"><h2>Быстрый старт</h2><button class="msLink" id="msBrowse">Смотреть сюжеты ↗</button></div>
+ <div class="msLine"><select id="msStory" aria-label="Сюжет"></select><button id="msBuild">Собрать</button></div>
+ <button id="msUndo" class="msLink" hidden>Отменить замену сценария</button></div>
+ </div>
+<label for="script">Сценарий · одна реплика на строку</label>
+<textarea id="script" placeholder="Введите свой сценарий, до 16 реплик"></textarea>
+<div id="msSettings" class="msOnly"><h2>VPN внутри сюжета</h2></div>
 <div class="row"><div><label for="brand">Название</label><input id="brand" placeholder="Название бренда"></div>
-<div><label for="contact">Кнопка в финале</label><input id="contact" placeholder="Ссылка или контакт"></div></div>
+<div class="msOld"><label for="contact">Кнопка в финале</label><input id="contact" placeholder="Ссылка или контакт"></div></div>
 <div class="row"><div><label for="sec">Цель для сценария, с</label><input id="sec" type="number" min="10" max="90" value="20"></div>
-<div><label for="pal">Палитра</label><select id="pal"><option value="88">Зелёная</option><option value="215">Синяя</option><option value="268">Фиолетовая</option><option value="24">Оранжевая</option></select></div></div>
+<div class="msOld"><label for="pal">Палитра</label><select id="pal"><option value="88">Зелёная</option><option value="215">Синяя</option><option value="268">Фиолетовая</option><option value="24">Оранжевая</option></select></div></div>
 <label for="logo">Логотип</label><input id="logo" type="file" accept="image/*">
-<label for="pics">Фото для рекламы и материалов (можно несколько)</label><input id="pics" type="file" accept="image/*" multiple>
+<label class="msOld" for="pics">Фото для рекламы и материалов (можно несколько)</label><input class="msOld" id="pics" type="file" accept="image/*" multiple>
 <div id="assets"></div>
+<div id="msDetails" class="msOnly">
+ <div class="row"><div><label for="msAt">Момент появления</label><select id="msAt"></select></div>
+ <div><label for="msKind">Как появится VPN</label><select id="msKind"><option value="auto">Авто · по сюжету</option></select></div></div>
+ <label for="msStage">Фон</label><select id="msStage"><option value="auto">Авто · по сцене</option></select>
+ <label for="msCut">Переход между сценами</label><select id="msCut"><option value="auto">Разные переходы</option></select>
+ <label class="msCheck"><input type="checkbox" checked id="msCaptions">Субтитры под объектами</label>
+ <details><summary>Подпись или маркировка</summary><label for="msNote">Мелкий текст в углу ролика</label><input id="msNote" maxlength="96" placeholder="Например, данные рекламодателя"></details>
+ </div>
+<div class="msOld">
 <label for="tagline">Слоган для рекламы</label><input id="tagline" placeholder="Короткая фраза">
 <div class="row"><div><label for="endStyle">Финал</label><select id="endStyle"><option value="auto">Авто при заполнении</option><option value="off">Без финала</option></select></div>
 <div><label for="adLength">Длина вставки</label><select id="adLength"><option value="3">3 секунды</option><option value="4" selected>4 секунды</option><option value="6">6 секунд</option><option value="8">8 секунд</option></select></div></div>
 <button id="watchEnd">Показать финал</button><p id="brandNote" role="status">Для финала добавьте название, контакт, логотип или фото. Дополнительные вставки доступны в библиотеке «Бренд».</p>
+</div>
+<details id="msAi" class="msAdvanced"><summary>Написать сценарий с Gemini</summary>
 <label for="worker">Адрес вашего воркера и тема, если сценарий пишет Gemini</label>
 <input id="worker" value="https://video-radar-api.bahmetevdanil2005.workers.dev"><input id="topic" placeholder="Тема ролика" aria-label="Тема ролика">
-<button id="ai">Написать сценарий</button><div class="row"><button id="voice">Создать озвучку</button><select id="voiceName" aria-label="Голос"><option>Kore</option><option>Charon</option><option>Aoede</option><option>Fenrir</option><option>Puck</option></select></div><p id="voiceStatus">Озвучка не создана.</p><details id="pausePanel" hidden><summary>Проверить границы фраз</summary><p>Прослушайте границы и при необходимости исправьте время окончания фразы в секундах.</p><div id="pauseRows"></div><button id="pauseSave">Сохранить границы</button><p id="pauseStatus" role="status"></p></details><details id="wordPanel" hidden><summary>Настроить время слов</summary><p>Прослушайте запись и задайте начало и конец каждого слова в секундах. Кнопка ▶ начинает воспроизведение рядом со словом.</p><div id="wordRows" style="max-height:420px;overflow:auto"></div><button id="wordSave">Сохранить время слов</button><p id="wordStatus" role="status"></p></details><button id="analyze">Подобрать анимации по смыслу</button><button id="shuffle">Собрать новый вариант</button>
+<button id="ai">Написать сценарий</button></details><div class="row"><button id="voice">Создать озвучку</button><select id="voiceName" aria-label="Голос"><option>Kore</option><option>Charon</option><option>Aoede</option><option>Fenrir</option><option>Puck</option></select></div><p id="voiceStatus">Озвучка не создана.</p><details id="pausePanel" hidden><summary>Проверить границы фраз</summary><p>Прослушайте границы и при необходимости исправьте время окончания фразы в секундах.</p><div id="pauseRows"></div><button id="pauseSave">Сохранить границы</button><p id="pauseStatus" role="status"></p></details><details id="wordPanel" hidden><summary>Настроить время слов</summary><p>Прослушайте запись и задайте начало и конец каждого слова в секундах. Кнопка ▶ начинает воспроизведение рядом со словом.</p><div id="wordRows" style="max-height:420px;overflow:auto"></div><button id="wordSave">Сохранить время слов</button><p id="wordStatus" role="status"></p></details><button id="analyze">Подобрать анимации по смыслу</button><button id="shuffle">Собрать новый вариант</button>
+<section class="msOnly" id="msOrder"><div class="msHead"><h2>Сцены</h2><button class="msLink" id="msReset">Сбросить выбор</button></div><p class="msMeta" id="msLength"></p><div id="msBoard"></div></section>
 <section class="materials">
 <h2>Материалы</h2>
 <label class="materialAuto"><input id="autoMaterials" type="checkbox" checked> Автопоиск фото людей и логотипов компаний</label>
@@ -82,6 +177,14 @@ canvas{width:100%;max-height:82vh;object-fit:contain;border-radius:14px;backgrou
 </section>
 </main>
 <main id="libraryPage" hidden><div class="lib"><section class="panel"><h1>Библиотека анимаций</h1><p class="library-help" id="libraryHelp">Нажмите на карточку, чтобы запустить предпросмотр. Одновременно воспроизводится только одна анимация.</p><div class="cats" id="cats"></div><div class="cats" id="groups"></div><div id="photoGroups" class="cats" hidden></div><div id="grid"></div><h2 id="choiceLabel">Применить к сцене</h2><select id="sceneChoice" aria-label="Строка сценария"></select><div id="photoControls" hidden><label for="photoTarget">Материал в реплике</label><select id="photoTarget"></select></div><div id="iconControls" hidden><label for="iconWord">Слово в реплике</label><select id="iconWord"></select><button id="iconOff">Без иконки для этого слова</button></div><button class="main" id="apply">Применить выбранную анимацию</button><button id="reset">Сбросить этот тип настройки</button><p id="applyStatus" role="status"></p></section></div></main>
+<main id="msLibrary" hidden>
+ <div class="msHead"><h1>Motion<span class="msDot"></span></h1><button id="msBack">В редактор</button></div>
+ <p class="msMeta" id="msCount"></p><div class="cats" id="msTabs"></div>
+ <p class="msMeta" id="msHint"></p>
+ <div id="msTargets"><label for="msTarget">Применить к реплике</label><select id="msTarget"></select></div>
+ <p role="status" id="msStatus"></p><div id="msGrid"></div>
+ </main>
+ <script src="./motion-studio.js?v=1"></script>
 <script src="./voice-sync.js?v=1"></script>
 <script src="./voice-export.js?v=1"></script>
 <script>
@@ -492,6 +595,9 @@ function sceneOptions(){
 }
 function direct(){
  const lines=$('script').value.split('\n').map(s=>s.trim()).filter(Boolean).slice(0,16),requested=Math.max(10,Math.min(90,+$('sec').value||30));hue=+$('pal').value;planError='';
+ if(Studio.active){
+  scenes=Studio.plan(lines.filter(line=>tokens(line).length));
+ }else{
  assignWords(lines);
  const pool=animationGroups['Субтитры'].filter(id=>T[id]),threads=pool.filter(id=>id.startsWith('subArc')),accentPool=animationGroups['Акцент текста'].filter(id=>T[id]),usedAccents=new Set(),counts={},reserved={};
  lines.forEach((line,i)=>{const id=choices[i];if(pool.includes(id)&&id!=='subWord')reserved[id]=(reserved[id]||0)+1});
@@ -539,6 +645,7 @@ function direct(){
  });
  autoScenes.length=lines.length;planBackgrounds();sceneOptions();
  if(planError){timeline=[];scenes=[];dur=requested;$('plan').textContent=planError;g.fillStyle='#fff';g.fillRect(0,0,W,H);return}
+ }
  // После озвучки привязываем графику к тем же меткам, по которым проигрывается речь.
  const groups=scenes.map(s=>s.parts),signature=voiceSignature(groups),voiced=!!voicePlan&&voicePlan.signature===signature;
  if(voicePlan&&!voiced){voicePlan=null;$('pausePanel').hidden=true;$('wordPanel').hidden=true;$('voiceStatus').textContent='Текст изменился — создайте озвучку заново.'}
@@ -554,6 +661,7 @@ function direct(){
    const segment=makeSegment(id,s.parts[i],s.d,voice,i===s.styles.length-1);
    s.d+=segment.d;return segment;
   });
+  if(s.motion){Studio.timing(s);return}
   timeInfographic(s);
   if(s.infographic){
    const last=s.infographic.events.at(-1);
@@ -567,6 +675,11 @@ function direct(){
   else{timeIcons(s,sceneIndex);timeMaterials(s);planMaterialTrack(s)}
 
  });
+ if(Studio.active){
+  timeline=scenes.slice();dur=0;
+  timeline.forEach((s,i)=>{s.a=dur;dur+=s.d;s.half=i+1<timeline.length?Math.min(.24,s.d*.19,timeline[i+1].d*.19):0});
+  Studio.board();showPosition(+$('seek').value/1000*dur);return;
+ }
  dur=assembleTimeline()||requested;
  timeline.slice(0,-1).forEach((s,i)=>{
   const length=TRANSITIONS[s.transition].seconds;
@@ -589,6 +702,7 @@ function scriptLibrary(){
  };
 }
 function writingRequest(prompt){
+ if(Studio.active)return Studio.request(prompt);
  const catalog=scriptLibrary();
  // Старый /script читает только первые 1500 символов темы. Передаём ему также краткое задание.
  const brief='Монтаж вертикального видео, до 16 реплик. Одна мысль и один визуальный приём на строку. Сильный хук от 5 слов для бегущей строки. Для нити отдельный короткий перечень без графика, для кружка отдельный вопрос зрителю. В остальных строках выбирай по смыслу: рост на N%, доля, конверсия, просмотры, продажи, бюджет, IT, крипта, дата, срок от…до, календарь, динамика за периоды, воронка, этапы, ветки. Для схем дай 2–5 коротких пунктов после двоеточия. Для диаграмм укажи сопоставимые числа и единицы. Не выдумывай факты. Людей и компании называй полностью. Не читай названия эффектов. ';
@@ -876,6 +990,7 @@ function draw(t){
  const scenes=timeline;
  if(!scenes.length)return;
  const i=Math.max(0,scenes.findLastIndex(s=>t>=s.a)),s=scenes[i],u=t-s.a;
+ if(s.motion){Studio.render(g,scenes,i,u);Studio.indicate(i);return}
  const cut=i>0&&u<scenes[i-1].half?i-1:i+1<scenes.length&&s.d-u<s.half?i:-1;
  if(cut<0)paintBackground(g,s,u);
  else{
@@ -4031,7 +4146,9 @@ function mockText(line,preview){
  return tail&&tail.length<=76?tail:'';
 }
 let deviceRenderer=null,deviceError=null;
-const deviceReady=import('./device-engine.js?v=20270104-lenses').then(m=>{deviceRenderer=m.renderDevice;draw(currentTime)}).catch(e=>{deviceError=e;console.error('Не удалось загрузить 3D-модели',e)});
+let deviceReady;
+function loadDevices(){return deviceReady??=import('./device-engine.js?v=20270104-lenses').then(m=>{deviceRenderer=m.renderDevice;draw(currentTime)}).catch(e=>{deviceError=e;console.error('Не удалось загрузить 3D-модели',e)});}
+$('msMode').addEventListener('change',()=>{if($('msMode').value==='classic')loadDevices()});
 function drawMock(c,s,u,def){
  const start=s.preview?0:s.infographic?.start||0,t=Math.max(0,u-start),duration=s.preview?6:Math.max(.15,(s.infographic?.end??s.d)-start);
  if(!deviceRenderer){c.save();c.fillStyle='#fff';c.font='600 25px system-ui';c.textAlign='center';c.fillText(deviceError?'Не удалось загрузить 3D-модель':'Загрузка 3D-модели…',360,640);c.restore();return}
@@ -4203,23 +4320,24 @@ function downloadVideo(blob,name){
  const link=document.createElement('a'),url=URL.createObjectURL(blob);
  link.href=url;link.download=name;link.click();setTimeout(()=>URL.revokeObjectURL(url),60000);
 }
-async function renderVoiceFile(){
+async function renderFile(silent=false){
  const job=exportJob=new AbortController(),initial=timeline;
  $('rec').disabled=$('seek').disabled=true;
  $('play').textContent='Отменить экспорт';
- $('msg').textContent='Подготовка кадров и озвучки…';
+ $('msg').textContent=silent?'Подготовка кадров…':'Подготовка кадров и озвучки…';
  try{
-  const blob=await VoiceExport.render({
-   buffer:voicePlan.buffer,spans:VoiceSync.spans(timeline),duration:dur,canvas:$('cv'),signal:job.signal,
+  const encode=silent?Studio.renderMP4:VoiceExport.render;
+  const blob=await encode({
+   buffer:voicePlan?.buffer,spans:silent?[]:VoiceSync.spans(timeline),duration:dur,canvas:$('cv'),signal:job.signal,
    paint(t,i,count){
     if(timeline!==initial)job.abort();
     job.signal.throwIfAborted();
     showPosition(t);
-    if(i%3===0)$('msg').textContent='Экспорт с озвучкой · '+Math.floor(100*i/count)+'%';
+    if(i%3===0)$('msg').textContent=(silent?'Экспорт MP4 · ':'Экспорт с озвучкой · ')+Math.floor(100*i/count)+'%';
    }
   });
   if(!job.signal.aborted&&timeline===initial){
-   downloadVideo(blob,'video.webm');showPosition(dur);$('msg').textContent='Видео сохранено · 30 кадров/с.';
+   downloadVideo(blob,silent?'video.mp4':'video.webm');showPosition(dur);$('msg').textContent='Видео сохранено · 30 кадров/с.';
   }
  }catch(e){
   if(!job.signal.aborted)throw e;
@@ -4258,7 +4376,7 @@ async function run(record){
   if(scenes.some(s=>s.infographic?.mock)){
    starting=true;
    try{
-    await deviceReady;
+    await loadDevices();
     if(!deviceRenderer){$('msg').textContent='Не удалось загрузить 3D-модели. Проверьте подключение к интернету.';return}
     // Компиляция шейдеров при первом кадре не должна задерживать субтитры.
     const ready=new Set();
@@ -4268,7 +4386,7 @@ async function run(record){
     }
    }finally{starting=false}
   }
-  if(scenes.length&&($('autoMaterials').checked||materialTask)){
+  if(!Studio.active&&scenes.length&&($('autoMaterials').checked||materialTask)){
    const script=$('script').value;
    starting=true;$('play').disabled=$('rec').disabled=true;
    try{await prepareMaterials()}
@@ -4277,11 +4395,12 @@ async function run(record){
   }
   if(!timeline.length){$('msg').textContent=planError||'Введите сценарий: одна строка — одна сцена.';return}await document.fonts.load(font(80));
   const hasVoice=scenes.some(s=>s.segments.some(segment=>segment.voice));let recordingAudio=null;
-  if(record&&hasVoice&&typeof VoiceExport!=='undefined'){
+  if(record&&(hasVoice&&typeof VoiceExport!=='undefined'||!hasVoice&&Studio.active)){
    const project=timeline;
    starting=true;
    try{
-    if(await VoiceExport.supported()&&timeline===project)return await renderVoiceFile();
+    const supported=hasVoice?await VoiceExport.supported():await Studio.supportsMP4();
+    if(supported&&timeline===project)return await renderFile(!hasVoice);
     if(timeline!==project)return;
    }finally{starting=false}
   }
@@ -4334,7 +4453,7 @@ $('seek').onblur=finishSeek;
  for(const [i,v] of mockChoices)if(v.line!==next[i])mockChoices.delete(i);
  for(const i of iconChoices.keys())if(scenes[i]?.line!==next[i])iconChoices.delete(i);
  directedPlan=[];directedScript='';autoScenes=[];currentTime=0;$('seek').value=0}direct();if(['brand','contact','tagline'].includes(id))showAd();if(id==='script'&&materialEntries().some(m=>materialAssets.has(m.key)))updateMaterials();showPosition(Math.min(currentTime,dur))});
-$('shuffle').onclick=()=>{stop();autoScenes=[];direct();if($('autoMaterials').checked)prepareMaterials();$('msg').textContent=scenes.length?'Новый вариант собран. Выбранные вручную элементы сохранены.':(planError||'Введите сценарий для сборки видео.')};
+$('shuffle').onclick=()=>{stop();autoScenes=[];if(Studio.active){Studio.shuffle();direct();return}direct();if($('autoMaterials').checked)prepareMaterials();$('msg').textContent=scenes.length?'Новый вариант собран. Выбранные вручную элементы сохранены.':(planError||'Введите сценарий для сборки видео.')};
 
 const load=f=>new Promise((ok,no)=>{
  const i=new Image(),url=URL.createObjectURL(f);
@@ -4439,11 +4558,12 @@ $('ai').onclick=async()=>{
     if(prompt!==$('topic').value.trim())throw Error('Тема изменилась во время генерации.');
     const segments=(d.segments||[]).filter(s=>typeof s.text==='string'&&s.text.trim()).slice(0,16);
     if(!segments.length)throw Error('Нет реплик в ответе Gemini.');
-    resetMaterials();iconChoices.clear();chartChoices.clear();mockChoices.clear();brandSlots.clear();choices=[];bgs=[];trs=[];autoScenes=[];directedPlan=[];directedScript='';currentTime=0;$('seek').value=0;$('script').value=segments.map(x=>x.text.replace(/\n/g,' ')).join('\n');stop();const planned=acceptScriptPlans(segments);direct();$('msg').textContent='Сценарий готов. Подбираю анимации по смыслу…';try{if(!planned)await analyzeScript();$('msg').textContent='Сценарий и подбор анимаций готовы. Проверьте текст и план.'}catch(e){$('msg').textContent='Сценарий готов. Анализ по смыслу недоступен: '+e.message+' Используется упрощённый подбор.'}
+    resetMaterials();iconChoices.clear();chartChoices.clear();mockChoices.clear();brandSlots.clear();choices=[];bgs=[];trs=[];autoScenes=[];directedPlan=[];directedScript='';currentTime=0;$('seek').value=0;$('script').value=segments.map(x=>x.text.replace(/\n/g,' ')).join('\n');stop();if(Studio.active){Studio.reset();direct();$('msg').textContent='Сценарий готов. Проверьте реплики и момент подключения.';$('ai').disabled=false;return}const planned=acceptScriptPlans(segments);direct();$('msg').textContent='Сценарий готов. Подбираю анимации по смыслу…';try{if(!planned)await analyzeScript();$('msg').textContent='Сценарий и подбор анимаций готовы. Проверьте текст и план.'}catch(e){$('msg').textContent='Сценарий готов. Анализ по смыслу недоступен: '+e.message+' Используется упрощённый подбор.'}
      if($('autoMaterials').checked)prepareMaterials();
   }catch(e){$('msg').textContent='Сценарий не получен: '+e.message}
   $('ai').disabled=false;
 };
+Studio.mount();
 direct();showPosition(0);document.fonts.load(font(80)).then(()=>draw(0));
-if(window.requestIdleCallback)requestIdleCallback(initMotion,{timeout:1500});
+if(window.requestIdleCallback)requestIdleCallback(()=>{if(!Studio.active)initMotion()},{timeout:1500});
 </script></body></html>

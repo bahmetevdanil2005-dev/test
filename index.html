@@ -3700,35 +3700,6 @@ const mockDefs=[
  ['pcdns','Ноутбук · Сайт не найден','Браузер','сайт не найден','x_dns'],
  ['pc502','Ноутбук · Ошибка 502','Браузер','ошибк[аи] 502|сервер (?:не отвечает|упал|недоступен)','x_502'],
  ['pcterminal','Ноутбук · Терминал · смена сервера','Браузер','смен[а-я]* сервер[а-я]*|терминале','x_terminal'],
- ['tglist','Telegram · список чатов','Телефон','(?!)','tglist'],
- ['verify','Проверка · подтверждение','Телефон','верификац|подтвержден.*(?:личност|вход|провер)','verify'],
- ['transfer','Перевод · подтверждение','Телефон','перевод.*(?:подтвержд|денег)|подтвержд.*перевод','transfer'],
- ['chat','Сообщение','Телефон','сообщени|мессенджер|переписк|чат', 'message'],
- ['reply','Ответ в чате','Телефон','ответил.*сообщен|ответ.*чат', 'reply'],
- ['prompt','Запрос к ИИ','Телефон','промпт|запрос.*(?:нейросет|ии|искусственн)|(?:нейросет|ии).*запрос', 'prompt'],
- ['search','Поиск на телефоне','Телефон','поиск.*(?:телефон|смартфон)|(?:телефон|смартфон).*поиск', 'search'],
- ['notify','Уведомление','Телефон','уведомлени', 'notify'],
- ['profile','Профиль','Телефон','профил|аккаунт', 'profile'],
- ['feed','Лента публикаций','Телефон','лент[аеуы].*(?:соцсет|публикац)|соцсет.*лент', 'feed'],
- ['video','TikTok · лента видео','Телефон','тикток|tiktok|просмотр.*(?:видео|ролик)|смотреть.*(?:видео|ролик)', 'video'],
- ['browser','Поиск в браузере','Браузер','браузер|поиск.*(?:сайт|интернет)', 'browser'],
- ['desktopprompt','Запрос в нейросеть','Браузер','(?:chatgpt|gemini).*(?:запрос|промпт)|(?:запрос|промпт).*(?:chatgpt|gemini)', 'desktop'],
- ['dashboard','Рабочая панель','Браузер','(?:панел|интерфейс).*(?:сервис|приложен|управлен)', 'dashboard'],
- ['typing','Редактор текста','Браузер','(?:написать|печата|набира).*(?:текст|документ)', 'typing'],
- ['card','Оплата картой','Телефон','оплат.*(?:карт|телефон)|плат[её]ж.*карт', 'card'],
- ['upload','Загрузка файла','Телефон','загруз.*(?:файл|фото|документ)|прикреп.*файл', 'upload'],
- ['calendar','Планирование встречи','Телефон','запис.*(?:встреч|календар)|календар.*встреч', 'calendar'],
- ['settings','Настройки приложения','Телефон','настройк.*(?:приложен|телефон)|(?:приложен|телефон).*настройк', 'settings'],
- ['phoneRise','iPhone · подъём','Телефон','(?!)','off'],
- ['phoneOrbit','iPhone · круговой поворот','Телефон','(?!)','off'],
- ['phoneAngle','iPhone · боковой ракурс','Телефон','(?!)','off'],
- ['phoneTilt','iPhone · разворот','Телефон','(?!)','off'],
- ['laptopRise','Ноутбук · подъём','Браузер','(?!)','off'],
- ['laptopOrbit','Ноутбук · круговой поворот','Браузер','(?!)','off'],
- ['laptopAngle','Ноутбук · боковой ракурс','Браузер','(?!)','off'],
- ['laptopTilt','Ноутбук · разворот','Браузер','(?!)','off'],
- ['phoneoff','iPhone · выключенный экран','Телефон','айфон|iphone|смартфон','off'],
- ['laptopoff','Ноутбук · выключенный экран','Браузер','ноутбук|macbook|макбук','off']
 ].map(([key,name,group,pattern,kind])=>({id:'mock'+key,name,group,match:new RegExp(pattern,'iu'),kind}));
 const mockById=new Map(mockDefs.map(x=>[x.id,x]));
 for(const def of mockDefs){animationNames[def.id]=def.name;sceneCharts.push(def.id)}
@@ -3755,7 +3726,7 @@ function mockText(line,preview){
  return tail&&tail.length<=76?tail:'';
 }
 let deviceRenderer=null,deviceError=null;
-const deviceReady=import('./models/device-engine.js').then(m=>{deviceRenderer=m.renderDevice;draw(currentTime)}).catch(e=>{deviceError=e;console.error('Не удалось загрузить 3D-модели',e)});
+const deviceReady=import('./device-engine.js').then(m=>{deviceRenderer=m.renderDevice;draw(currentTime)}).catch(e=>{deviceError=e;console.error('Не удалось загрузить 3D-модели',e)});
 function drawMock(c,s,u,def){
  const start=s.preview?0:s.infographic?.start||0,t=Math.max(0,u-start),duration=s.preview?6:Math.max(1,s.d-start);
  if(!deviceRenderer){c.save();c.fillStyle='#fff';c.font='600 25px system-ui';c.textAlign='center';c.fillText(deviceError?'Не удалось загрузить 3D-модель':'Загрузка 3D-модели…',360,640);c.restore();return}
